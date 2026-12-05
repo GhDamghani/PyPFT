@@ -3,7 +3,7 @@ name: Tests
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, develop]
 
 jobs:
   python-versions:
@@ -59,3 +59,13 @@ jobs:
       # re-syncing to uv.lock, which would undo the "latest" upgrade.
       - run: uv run --no-sync pytest
       - run: ./scripts/Test-Notebooks.ps1 -NoSync
+
+  # One check for branch rulesets to require, whatever the matrix legs are named.
+  tests-matrix:
+    name: Tests matrix
+    needs: [tests]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - if: needs.tests.result != 'success'
+        run: exit 1

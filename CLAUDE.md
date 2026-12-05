@@ -147,7 +147,7 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
 
 ## CI
 
-Two workflows, both `ubuntu-latest` only, `shell: pwsh`, on every pull request and push to `main`:
+Two workflows, both `ubuntu-latest` only, `shell: pwsh`, on every pull request and push to `main` or `develop`:
 
 - `.github/workflows/ci.yml` (**quality gate**): one job on the development setup -- `setup-uv` with no
   `python-version`, so uv reads `.python-version` (3.12), `uv sync` to the dependency floors, then
@@ -166,7 +166,43 @@ A third workflow, `.github/workflows/publish.yml`, runs only when a GitHub Relea
 clean `uv build` and `twine check --strict`), then upload to PyPI behind the `pypi`
 environment's manual approval, via Trusted Publishing, no stored token.
 
-No inline shell logic lives in the YAML, so a red CI leg is always reproducible locally.
+`tests.yml` ends with a `Tests matrix` job that fails unless every leg passed: the one check the
+rulesets require, whatever the legs are named. `.github/workflows/main-source.yml` ("Source
+branch is develop", `pull_request_target`, checks out nothing) fails a pull request into `main`
+unless its head is `develop` of this repository. `Build-Distribution.ps1 -Tag` also fails unless
+the tag's commit is on `origin/main` (`publish.yml` checks out full history for it).
+
+No inline shell logic lives in the YAML, so a red CI leg is always reproducible locally (the two
+exceptions only compare event fields).
+
+## Branching
+
+The branch rules for every coding agent, Claude included, live in `AGENTS.md` (read it;
+it overrides defaults). In short: feature branches off `develop`, pull requests into
+`develop`, pushed with an explicit refspec; never merge, never enable auto-merge, never
+push to `main` or `develop`. Implementation details:
+
+- GitHub rulesets, **admin-only and untracked**: `.local_files/rulesets/main.json`/
+  `develop.json`, applied by `.local_files/scripts/Set-BranchProtection.ps1 -Mode
+  Apply|Status|Suspend|Resume [-DryRun]` (admin `gh`; creates or updates by name, creates
+  `develop` if missing, never changes the default branch). `main`: no bypass actors, PR with 0
+  approvals, merge commit only, required checks quality gate, `Tests matrix`, `Source branch is
+  develop`. `develop`: the same without the source check. Never add admin-only tooling to the
+  tracked tree; keep it under `.local_files/`.
+- `scripts/forbid_branch.py commit|push` (stdlib only), pre-commit hooks installed for
+  `pre-commit`, `pre-merge-commit` and `pre-push`: no commit or merge while on `main`/`develop`
+  (detached `HEAD` allowed), no push to either (`PRE_COMMIT_REMOTE_BRANCH`). These bind every
+  agent and person alike.
+- `scripts/agent_guards.json` is the agent-neutral list of forbidden shell commands;
+  `scripts/Install-AgentGuards.ps1` writes it into each supported agent's permission file
+  (so far Claude Code's gitignored `.claude/settings.json`, as Bash and PowerShell
+  `permissions.deny` rules, merged, never removing settings). Add an adapter function there
+  for another agent only once its permission format is confirmed. The list also blocks
+  agent shell commands whose *text* matches, such as a heredoc quoting a forbidden command:
+  write such text with a file tool instead.
+- Both installers run from `Install-DevEnvironment.ps1`. `tests/test_branch_guards.py` pins the
+  required checks' job names, the triggers, `forbid_branch.py`, the hook stages
+  and the guard policy.
 
 ## Architecture: the package facade
 
@@ -805,7 +841,9 @@ into `notebooks/`, so their `../tests/samples`/`../scripts` paths resolve. `myst
 dollars show literally, with no build warning). Display math inside a list item needs a blank line and a
 two-space indent before its `$$...$$` line, or the item's text and the math merge into one paragraph.
 
-`docs/conf.py`'s `exclude_patterns` must list `"jupyter_execute"` alongside `"_build"`: even with
+`docs/conf.py`'s `exclude_patterns` must list `"jupyter_execute"` and `".jupyter_cache"` (whose
+`executed/*/base.ipynb` copies Sphinx otherwise reads as orphan documents on every rebuild that
+reuses the cache) alongside `"_build"`: even with
 notebook execution cached, `myst_nb`'s jupyter-cache machinery writes a `docs/jupyter_execute/` directory
 directly under the *source* tree (not under `docs/_build/`) as a side effect of a second `sphinx-build -W`
 run against an already-pickled environment. Without the exclude, Sphinx then discovers those `.ipynb`
@@ -958,6 +996,8 @@ Changelog sections):
   `Document`, `Rename`, `Remove`, ...), no prefix or scope tag, no trailing period, at most 72 characters.
   It names what the commit does to the project, in the project's own vocabulary (`Sample the maze on each
   harmonic's own rings for the ring route`), not which files it touched.
+- **Co-author**: a commit an LLM agent made always ends with a `Co-Authored-By:` trailer
+  naming that agent (`AGENTS.md`); the trailer is not a body and is never omitted.
 - **Body**: optional, and usually absent. When the subject cannot carry a non-obvious reason or a caveat,
   add a blank line and then wrapped prose (72 characters per line) saying why, not restating the diff.
 - **One topic per commit.** Code, its tests, and the notebook cells that call it land together, so every

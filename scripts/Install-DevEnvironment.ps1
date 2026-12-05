@@ -1,6 +1,6 @@
 # Sets up a development copy of PyPFT in one step, from a fresh clone: syncs the
 # uv environment, downloads the test samples too large to keep in the repository,
-# and installs the pre-commit hook. Safe to re-run: every step skips work that is
+# installs the git hooks and the coding-agent guards. Safe to re-run: every step skips work that is
 # already done. Run `uv sync` on its own after a pull or branch switch.
 #
 # -SkipSamples leaves the ~230 MB sample download for later (the quality gate
@@ -43,8 +43,13 @@ if (-not $SkipSamples) {
         "--cache-directory", $SampleCacheDirectory
     )
 }
-Invoke-Step "install the pre-commit hook" @(
-    "uv", "run", "pre-commit", "install", "--overwrite"
+Invoke-Step "install the pre-commit and pre-push hooks" @(
+    "uv", "run", "pre-commit", "install", "--overwrite",
+    "--hook-type", "pre-commit", "--hook-type", "pre-merge-commit",
+    "--hook-type", "pre-push"
+)
+Invoke-Step "install the coding-agent guards" @(
+    "pwsh", "-NoProfile", "-File", "scripts/Install-AgentGuards.ps1"
 )
 
 Write-Host "Done. Check the setup with ./scripts/Invoke-QualityGate.ps1"

@@ -1,0 +1,15 @@
+{
+  "description": "Shell commands no coding agent may run in this repository: pushing to main or develop, merging, and enabling auto-merge are the maintainer's. Glob patterns over the whole command line; scripts/Install-AgentGuards.ps1 turns them into each agent's own deny rules.",
+  "forbidden_commands": [
+    "git push * main",
+    "git push * main:*",
+    "git push * *:main",
+    "git push * develop",
+    "git push * develop:*",
+    "git push * *:develop",
+    "git merge *",
+    "gh pr merge *",
+    "gh api */merge*",
+    "* --auto*"
+  ]
+}
