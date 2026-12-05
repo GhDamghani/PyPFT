@@ -13,7 +13,13 @@ extensions = [
     "myst_nb",
 ]
 
-exclude_patterns = ["_build", "jupyter_execute", "Thumbs.db", ".DS_Store"]
+exclude_patterns = [
+    "_build",
+    "jupyter_execute",
+    ".jupyter_cache",
+    "Thumbs.db",
+    ".DS_Store",
+]
 
 html_theme = "furo"
 
