@@ -60,14 +60,16 @@ upgrade past the floors and run the gate without re-syncing::
 
 Run ``uv sync`` afterwards to return to the floors.
 
-Install the commit hook
------------------------
+Install the commit hooks
+------------------------
 
 Notebooks are committed stripped -- no outputs, no execution counts, no metadata, cell ids
-renumbered to each cell's index -- and the test suite checks this. Install the
-``pre-commit`` hook that does the stripping for you::
+renumbered to each cell's index -- and the test suite checks this. Work lands on a feature
+branch and reaches ``develop`` by pull request; ``main`` changes only by merging
+``develop``. Install the hooks that strip notebooks and refuse commits and merges on, and pushes to,
+``main`` and ``develop``::
 
-   uv run pre-commit install
+   uv run pre-commit install --hook-type pre-commit --hook-type pre-merge-commit --hook-type pre-push
 
 The hook runs ``scripts/strip_notebook.py``, which uses only the standard library, so it
 also works when the project environment is missing or out of date. To strip every

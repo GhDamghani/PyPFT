@@ -44,10 +44,10 @@ PyPFT's dependencies are managed with [`uv`](https://docs.astral.sh/uv/), and `u
    uv run python -m pypft.samples --directory tests/samples --cache-directory .local_files/samples
    ```
 
-5. Install the pre-commit hook, which strips every notebook under `notebooks/` to its bare form (no outputs, no execution counts, no metadata, cell ids renumbered to each cell's index) on each commit:
+5. Install the hooks. On each commit, one strips every notebook under `notebooks/` to its bare form (no outputs, no execution counts, no metadata, cell ids renumbered to each cell's index) and another refuses a commit or merge made on `main` or `develop`; on each push, a third refuses a push to either:
 
    ```bash
-   uv run pre-commit install
+   uv run pre-commit install --hook-type pre-commit --hook-type pre-merge-commit --hook-type pre-push
    ```
 
    When the hook changes a notebook, the commit stops so you can review and re-stage it. The hook runs `scripts/strip_notebook.py`, which uses only the standard library, so it works under a bare `python` even when the project environment is missing or out of date. To strip every notebook by hand, or only check them (`--check` exits 1 if any notebook would change):
@@ -279,7 +279,11 @@ Sections are marked with `# ` followed by a sectioning character repeated to the
 
 ## Opening a pull request
 
-1. Create a branch from `main` in your fork.
+`main` changes only by merging `develop`, and `develop` only by merging pull requests; rulesets on GitHub enforce both.
+
+1. Create a branch from `develop` in your fork.
 2. Keep the change focused on one topic, with tests for any new behavior, and update the docs and notebooks it affects.
 3. Run `./scripts/Invoke-QualityGate.ps1` and make sure it passes.
-4. Push your branch and open a pull request against `main`, describing what changed and why. CI runs the same quality gate, plus the tests on every supported Python at both ends of the dependency range.
+4. Push your branch and open a pull request against `develop`, describing what changed and why. CI runs the same quality gate, plus the tests on every supported Python at both ends of the dependency range.
+
+Releases are the maintainer's: a `develop → main` pull request, which only `develop` from this repository may open (the "Source branch is develop" check), merged by a merge commit, then a GitHub Release published from `main`.

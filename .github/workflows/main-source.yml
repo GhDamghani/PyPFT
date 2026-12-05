@@ -1,0 +1,24 @@
+name: Main source
+
+# `main` changes only by merging `develop` from this repository. Runs on
+# pull_request_target, so the copy on `main` decides, not the pull request's own;
+# it checks out nothing and reads only event fields, so no pull request code runs.
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited]
+
+permissions: {}
+
+jobs:
+  source-branch:
+    name: Source branch is develop
+    runs-on: ubuntu-latest
+    steps:
+      - if: >-
+          github.event.pull_request.head.ref != 'develop' ||
+          github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo "::error::Only develop from ${{ github.repository }} may be merged into main."
+          exit 1

@@ -16,7 +16,10 @@ jobs:
       run:
         shell: pwsh
     steps:
+      # Full history and tags: Build-Distribution.ps1 checks the tag is on main.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v5
       - run: ./scripts/Build-Distribution.ps1 -Tag "${{ github.event.release.tag_name }}"
       - uses: actions/upload-artifact@v4
