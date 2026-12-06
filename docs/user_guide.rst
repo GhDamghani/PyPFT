@@ -25,7 +25,7 @@ The angular discrete Fourier transform
 ``pypft.dft.angular_dft``/``pypft.dft.inverse_angular_dft`` compute the centered angular
 DFT/IDFT -- the two angular steps of the polar Fourier transform, kept centered the same
 way every other PyPFT array is (index ``n_angular // 2`` holds harmonic ``0``). This is a
-lower-level building block of ``pypft.forward_pft``/``pypft.inverse_pft`` rather than a
+lower-level building block of ``pypft.BesselZeroPlan.kspace_from_image``/``pypft.BesselZeroPlan.image_from_kspace`` rather than a
 typical end-user entry point, so it is not re-exported from the top-level ``pypft``
 package. ``pypft.dft.harmonics`` gives the centered harmonic-index range for a given
 angular sample count (valid for either an odd or an even count), and
@@ -60,7 +60,7 @@ The returned array follows PyPFT's own ``(radial, angular)`` axis layout
 The transform's own sampling grid
 ---------------------------------
 
-``pypft.PolarGrid`` is the transform's *actual* sampling grid -- uniform in angle,
+``pypft.BesselZeroGrid`` is the transform's *actual* sampling grid -- uniform in angle,
 non-uniform in radius. Row ``i`` of ``grid.r`` is the spoke at angle ``grid.theta[i]``,
 and its radii come from the zeros of the Bessel function of order
 ``abs(grid.harmonics[i])``, the spoke's own angular sample index. The transform
@@ -69,7 +69,7 @@ what makes it exactly invertible:
 
 .. code-block:: python
 
-   grid = pypft.PolarGrid(n_radial=383, n_angular=15, R=40.0)
+   grid = pypft.BesselZeroGrid(n_radial=383, n_angular=15, R=40.0)
    grid.r      # (n_angular, n_radial) space-domain radii
    grid.theta  # (n_angular,) centered angles, shared by both domains
 
@@ -83,7 +83,7 @@ what makes it exactly invertible:
 ``cartesian_to_polar`` result, or an acquisition with equally spaced samples along each
 spoke. It interpolates each spoke along the radius with a cubic spline onto ``grid.r``
 (and across the spokes too, periodically, when the data has a different number of
-spokes), and returns ``forward_pft``'s ``(radial, angular[, batch])`` input directly.
+spokes), and returns ``kspace_from_image``'s ``(radial, angular[, batch])`` input directly.
 Its ``radius`` is the radius the uniform samples cover, in ``cartesian_to_polar``'s
 convention: sample ``k`` of ``n`` sits at ``k * radius / n``, so for a
 ``cartesian_to_polar`` result ``radius`` is half the smaller side of the image:
@@ -92,17 +92,17 @@ convention: sample ``k`` of ``n`` sits at ``k * radius / n``, so for a
 
    uniform = pypft.cartesian_to_polar(image, n_radial=256, n_angular=grid.n_angular)
    f = pypft.resample_uniform_polar(uniform, grid, radius=min(image.shape) / 2)
-   F = pypft.forward_pft(f, grid)
+   F = pypft.BesselZeroPlan(grid).kspace_from_image(f)
 
-``pypft.check_adequacy``/``pypft.check_nyquist_adequacy`` warn (never raise) when a grid's
+``BesselZeroGrid.check_adequacy``/``BesselZeroGrid.check_nyquist_adequacy`` warn (never raise) when a grid's
 ``n_radial`` is too small for its ``n_angular``, or violates the discrete Hankel
 transform's own Nyquist condition, respectively -- both are easy mistakes to make
 silently, since neither failure mode raises an error on its own:
 
 .. code-block:: python
 
-   pypft.check_adequacy(grid)  # silent for this grid
-   pypft.check_adequacy(pypft.PolarGrid(n_radial=383, n_angular=64, R=40.0))  # warns
+   grid.check_adequacy()  # silent for this grid
+   pypft.BesselZeroGrid(n_radial=383, n_angular=64, R=40.0).check_adequacy()  # warns
 
 ``check_adequacy`` predicts the forward transform's relative L2 error from a fit of a
 centered Gaussian's measured error to ``(n_angular, n_radial)`` at ``R = 40``, and warns
@@ -118,7 +118,7 @@ Three grids play a role, and they answer different questions:
 
 - **The uniform polar grid** (``cartesian_to_polar``) is what your data is on: the same
   equally spaced radii on every spoke, i.e. true rings.
-- **The transform's grid** (``PolarGrid``) is where the transform needs its samples if
+- **The transform's grid** (``BesselZeroGrid``) is where the transform needs its samples if
   its output is meant to approximate the continuous Fourier transform. It has the same
   spokes for the same ``n_angular``, but different radii on each spoke, so a row of
   constant radial index is not a ring.
@@ -128,7 +128,7 @@ Three grids play a role, and they answer different questions:
 
 So, can the PFT be applied to a uniformly polar-sampled image?
 
-1. *As a discrete transform*, yes: ``forward_pft``/``inverse_pft`` apply to any
+1. *As a discrete transform*, yes: ``kspace_from_image``/``image_from_kspace`` apply to any
    ``(n_radial, n_angular)`` array and invert each other to rounding error, and every
    discrete rule (orthogonality, shift, convolution, Parseval) holds.
 2. *As an approximation of the continuous 2-D Fourier transform*, only after
@@ -146,18 +146,18 @@ identifies it with a harmonic," has the measurements, and the
 The full PFT/IPFT pipeline
 --------------------------
 
-``pypft.forward_pft``/``pypft.inverse_pft`` chain the angular DFT/IDFT with a
-per-harmonic, ``R``-scaled discrete Hankel transform. Both take a ``pypft.PolarGrid`` and
+``pypft.BesselZeroPlan.kspace_from_image``/``pypft.BesselZeroPlan.image_from_kspace`` chain the angular DFT/IDFT with a
+per-harmonic, ``R``-scaled discrete Hankel transform. Both take a ``pypft.BesselZeroGrid`` and
 an ``(n_radial, n_angular)`` array in PyPFT's own layout (``pypft.PolarAxis``) --
-**not** ``PolarGrid.r``'s/``pypft.sample_cartesian``'s own ``(n_angular, n_radial)``
+**not** ``BesselZeroGrid.r``'s/``pypft.sample_cartesian``'s own ``(n_angular, n_radial)``
 layout, so transpose a ``sample_cartesian`` result first:
 
 .. code-block:: python
 
-   grid = pypft.PolarGrid(n_radial=382, n_angular=15, R=40.0)
+   grid = pypft.BesselZeroGrid(n_radial=382, n_angular=15, R=40.0)
    f = np.exp(-(grid.r.T**2))  # a radially symmetric Gaussian, on grid.r.T
-   F = pypft.forward_pft(f, grid)  # the frequency-domain samples F(rho, phi)
-   f_reconstructed = pypft.inverse_pft(F, grid)
+   F = pypft.BesselZeroPlan(grid).kspace_from_image(f)  # the frequency-domain samples F(rho, phi)
+   f_reconstructed = pypft.BesselZeroPlan(grid).image_from_kspace(F)
 
 This is the **exact path**, and the default everywhere: square and exactly invertible for
 any array, with every discrete rule holding exactly, but as an approximation of the
@@ -173,7 +173,7 @@ samples on true rings at its own radii, applies the same per-harmonic discrete H
 transform, and evaluates every harmonic at each output spoke's own radii through the
 transform's Fourier-Bessel expansion, so no spoke is identified with a harmonic on either
 side. Its input is a Cartesian image, or, given ``radius``, uniform polar data in
-``resample_uniform_polar``'s convention; its output is on ``forward_pft``'s own frequency
+``resample_uniform_polar``'s convention; its output is on ``kspace_from_image``'s own frequency
 grid:
 
 .. code-block:: python
@@ -213,7 +213,7 @@ Typed domains and legal moves
 -----------------------------
 
 ``pypft.PolarDomain``/``pypft.BaseSignal`` add nothing numerical on top of
-``pypft.forward_pft``/``pypft.inverse_pft``. They add a *typed* way to name where a polar
+``pypft.BesselZeroPlan.kspace_from_image``/``pypft.BesselZeroPlan.image_from_kspace``. They add a *typed* way to name where a polar
 array sits along the chain, and to walk between those points one step at a time::
 
    SPATIAL_ANGULAR --DFT--> SPATIAL_HARMONIC
@@ -245,13 +245,13 @@ domains they may legally step to. Each step method is named after the domain it 
    # `to` walks the same chain dynamically, to any target domain:
    walked = signal.to(pypft.PolarDomain.FREQUENCY_ANGULAR)
 
-``by_hand``/``walked`` both match ``pypft.forward_pft(f, grid)`` exactly, since each step
-method is a thin wrapper around the same calls ``forward_pft`` itself makes.
+``by_hand``/``walked`` both match ``pypft.BesselZeroPlan(grid).kspace_from_image(f)`` exactly, since each step
+method is a thin wrapper around the same calls ``kspace_from_image`` itself makes.
 
 Batches of samples
 ------------------
 
-``pypft.forward_pft``/``pypft.inverse_pft`` (and every ``pypft.BaseSignal`` step method)
+``pypft.BesselZeroPlan.kspace_from_image``/``pypft.BesselZeroPlan.image_from_kspace`` (and every ``pypft.BaseSignal`` step method)
 accept a single sample ``(n_radial, n_angular)`` or a batch of samples ``(n_radial,
 n_angular, batch)`` -- the two sample axes (``pypft.PolarAxis``), plus one batch axis
 after them (``pypft.DEFAULT_BATCH_AXIS``). The batch axis is not a coordinate of the
@@ -262,7 +262,7 @@ samples one call transforms, never what it computes:
 
    widths = np.array([0.5, 1.0, 2.0, 4.0])
    f_batch = np.exp(-widths * grid.r.T[..., np.newaxis] ** 2)  # (n_radial, n_angular, 4)
-   F_batch = pypft.forward_pft(f_batch, grid)  # every width transformed in one call
+   F_batch = pypft.BesselZeroPlan(grid=grid).kspace_from_image(values=f_batch)  # every width transformed in one call
 
 The batch axis always comes after the sample axes -- passing one anywhere else, or on a
 single sample, raises immediately.
@@ -273,23 +273,23 @@ Visualization
 ``pypft.plot_signal``/``pypft.BaseSignal.plot`` render a signal as a ``matplotlib``
 ``(magnitude, phase)`` pair of ``Axes``, for every ``pypft.PolarDomain`` member alike.
 The magnitude is gamma-enhanced, and ``SPATIAL_ANGULAR``'s magnitude is drawn in
-grayscale, since it is literally an image. ``pypft.render_cartesian`` interpolates a
+grayscale, since it is literally an image. ``pypft.render_signal`` interpolates a
 ``SPATIAL_ANGULAR``/``FREQUENCY_ANGULAR`` signal's own non-uniform sample points onto
 an ordinary Cartesian grid -- for display only; its output must never be fed back into
-``pypft.forward_pft``/``pypft.inverse_pft``:
+``pypft.BesselZeroPlan.kspace_from_image``/``pypft.BesselZeroPlan.image_from_kspace``:
 
 .. code-block:: python
 
-   grid = pypft.PolarGrid(n_radial=96, n_angular=31, R=40.0)
+   grid = pypft.BesselZeroGrid(n_radial=96, n_angular=31, R=40.0)
    signal = pypft.PolarSpatialAngularSignal(np.exp(-(grid.r.T**2)), grid)
 
    signal.plot()
    signal.to_spatial_harmonic().plot()
    signal.to(pypft.PolarDomain.FREQUENCY_ANGULAR).plot()
-   pypft.render_cartesian(signal, height=256, width=256)
+   pypft.render_signal(signal, height=256, width=256)
 
-``pypft.forward_pft_traced``/``pypft.inverse_pft_traced`` run the same pipeline as
-``pypft.forward_pft``/``pypft.inverse_pft``, but return a ``pypft.PFTTrace`` recording
+``pypft.trace_kspace_from_image``/``pypft.trace_image_from_kspace`` run the same pipeline as
+``pypft.BesselZeroPlan.kspace_from_image``/``pypft.BesselZeroPlan.image_from_kspace``, but return a ``pypft.PFTTrace`` recording
 every domain (and, optionally, every figure) along the way -- ``visualize_steps=True``
 renders one figure per domain, and ``visualize_pipeline=True`` renders one mosaic of all
 of them:
@@ -298,10 +298,10 @@ of them:
 
    from pathlib import Path
 
-   trace = pypft.forward_pft_traced(
-       f, grid, visualize_steps=True, visualize_pipeline=True
+   trace = pypft.trace_kspace_from_image(
+       values=f, grid=grid, visualize_steps=True, visualize_pipeline=True
    )
-   trace.values  # identical to pypft.forward_pft(f, grid)
+   trace.values  # identical to pypft.BesselZeroPlan(grid).kspace_from_image(f)
    len(trace.figures)  # 4 step figures + 1 pipeline mosaic
    trace.save(Path("out"))  # writes every figure as an enumerated, domain-named PNG
    trace.close()  # frees every figure the trace created
@@ -348,11 +348,11 @@ file, which ``stored_arrays`` lists with their shapes.
        layout=RadialLineLayout.SLICE_PHASE_READOUT_LINE_COIL_COMPLEX,
        selection={"phase": 0, "coil": None},  # every coil of the first phase
    )
-   grid = pypft.PolarGrid(n_radial=208, n_angular=98, R=416.0)
+   grid = pypft.BesselZeroGrid(n_radial=208, n_angular=98, R=416.0)
 
    # The exact path: onto the grid's frequency points, then the exact inverse.
    F = pypft.resample_uniform_polar_frequency(kspace.values, grid, radius=kspace.radius)
-   f_exact = pypft.inverse_pft(F, grid)
+   f_exact = pypft.BesselZeroPlan(grid).image_from_kspace(F)
 
    # The ring-consistent route, straight from the uniform data.
    f_ring = pypft.inverse_pft_ring(kspace.values, grid, radius=kspace.radius)

@@ -56,22 +56,22 @@ whole stack on every call makes `STACKED_KERNEL` measure *slower* than `HARMONIC
 
 ## Grid: the spatial row index is a spoke, and the transform identifies it with a harmonic
 
-`pypft.grid.PolarGrid` is the space-limited grid of Yao & Baddour, Part II (PeerJ CS 6:e257), Eqs.
+`pypft.bessel_zero.BesselZeroGrid` is the space-limited grid of Yao & Baddour, Part II (PeerJ CS 6:e257), Eqs.
 14-15: $\theta_p = 2\pi p / N_2$, $r_{pk} = j_{|p|k} R / j_{|p|N_1}$, $\rho_{qm} = j_{|q|m} / R$. This
 section records how it relates to an ordinary, uniform polar grid, why a uniform polar array must be
 interpolated along each spoke before it is transformed, and why the average dB error alone cannot
-certify accuracy. `tests/test_grid_relationship.py` pins each fact on small grids.
+certify accuracy. `tests/bessel_zero/test_grid_relationship.py` pins each fact on small grids.
 
-**Same spokes, different radii.** For equal `n_angular`, a uniform polar grid and `PolarGrid` have the
+**Same spokes, different radii.** For equal `n_angular`, a uniform polar grid and `BesselZeroGrid` have the
 same uniform, centered spokes. They differ only along each spoke: a uniform grid uses the same radii on
-every spoke; `PolarGrid` uses $r_{pk}$, which depends on the spoke. Away from the center the spacing
+every spoke; `BesselZeroGrid` uses $r_{pk}$, which depends on the spoke. Away from the center the spacing
 settles to about $\pi R / j_{|p|N_1}$, close to uniform; near the center it is not, there is no sample
 at $r = 0$, and the innermost radius $j_{|p|1} R / j_{|p|N_1}$ grows with $|p|$. At `n_radial=382,
 n_angular=15, R=40`, radial index 10 sits at $r = 1.124$ on spoke $p = 0$ and at $r = 1.458$ on spokes
 $p = \pm 7$. A column of constant radial index is therefore not a ring; Part II itself notes that these
 grids "are not true polar grids in the sense of equispaced sampling".
 
-**The spatial row index is a spoke, not a harmonic.** Row `i` of `PolarGrid.r` holds the radii along
+**The spatial row index is a spoke, not a harmonic.** Row `i` of `BesselZeroGrid.r` holds the radii along
 spoke $\theta_i$, sampled with Bessel order $|p_i|$ of the spoke's own angular sample index $p_i$.
 Harmonics only exist after the angular DFT. The transform identifies the two indices: Part I
 (Mathematics 7(8):698), Eq. 18, computes harmonic $n$ at $r = j_{nk} R / j_{nN_1}$ from samples taken at
@@ -80,7 +80,7 @@ development, the one that permits the invertibility of the discrete transforms. 
 with the conventional definition (Eq. A17), which samples harmonic $n$ at its own radii on every spoke
 and does not yield an invertible square transform. The output side mirrors this: frequency-domain spoke
 $q$, filed at $\rho_{qm}$, is assembled from harmonics $n$ evaluated at their own $\rho_{nm}$.
-`PolarGrid.harmonics` is named after this identification; in the space domain it indexes spokes.
+`BesselZeroGrid.harmonics` is named after this identification; in the space domain it indexes spokes.
 
 **Where the error comes from.** For the centered Gaussian $f = e^{-r^2}$ on the `n_radial=382,
 n_angular=15, R=40` grid, the angular DFT of the on-grid samples has a spurious harmonic $\pm 1$ of
@@ -93,8 +93,8 @@ by $2\pi$, matches $\pi e^{-\rho^2/4}$ to $1.8 \times 10^{-16}$ of its peak.
 exact transform $\pi e^{-\rho^2/4} e^{-i \boldsymbol{\rho} \cdot \mathbf{x}_0}$ on the grid's own
 $(\rho_{qm}, \psi_q)$. "On grid" samples $f$ at $(r_{pk}, \theta_p)$. "Uniform as-is" samples $f$ at
 `n_radial` uniform radii strictly inside $(0, R)$, the same on every spoke, and feeds them to
-`forward_pft` unchanged. "Uniform, spline" interpolates `n_radial + 1` uniform radii on $[0, R]$ along
-each spoke onto `PolarGrid.r` with a cubic spline (`scipy.interpolate.CubicSpline`). "Ring route" is the
+`kspace_from_image` unchanged. "Uniform, spline" interpolates `n_radial + 1` uniform radii on $[0, R]$ along
+each spoke onto `BesselZeroGrid.r` with a cubic spline (`scipy.interpolate.CubicSpline`). "Ring route" is the
 harmonic-consistent route described below, evaluated on seven spokes. `E_avg` is the mean of
 $20 \log_{10}(|F - F_\text{exact}| / \max|F|)$ over all samples; "rel. L2" is
 $\lVert F - F_\text{exact} \rVert / \lVert F_\text{exact} \rVert$.
@@ -124,11 +124,11 @@ What the table shows:
   harmonic $n$ of about $(|n| - |q|)\,\pi / (2R)$, independent of $N_1$, which explains the direction of
   this trend but not its rate.
 - **Per-spoke interpolation is the bridge from a uniform polar array.** The spline column reproduces the
-  on-grid column to the digits shown in every case. `pypft.grid.resample_uniform_polar` is this
+  on-grid column to the digits shown in every case. `pypft.bessel_zero.resample_uniform_polar` is this
   interpolation, on uniform radii in `pypft.geometry.cartesian_to_polar`'s convention ($k R / n$,
   $k = 0, \dots, n - 1$): on the `n_radial=382, n_angular=15, R=40` grid it reproduces the on-grid
   relative L2 error to three digits (0.243 centered, 0.244 off-center), and on `n_radial=64,
-  n_angular=15, R=10` its `forward_pft` result is within $1.1 \times 10^{-5}$ (relative L2) of the
+  n_angular=15, R=10` its `kspace_from_image` result is within $1.1 \times 10^{-5}$ (relative L2) of the
   on-grid one. Fed as-is, a uniform polar array is read as if sample
   $(p, k)$ sat at $r_{pk}$, i.e. as a function warped differently along each spoke. For the centered
   Gaussian at `n_angular=15` that happens to score *better* (0.071), only because identical radii on
@@ -150,29 +150,29 @@ What the table shows:
 **Why `E_avg` alone is misleading.** `E_avg` averages a logarithm over all samples, so it is dominated by
 the many samples where both the computed and the exact transform are essentially zero. It reports
 −98.20 dB for a case whose relative L2 error is 2.16, an output that is no approximation at all. It
-reproduces Yao & Baddour's published figures and nothing more, which is why `pypft.grid.check_adequacy`
+reproduces Yao & Baddour's published figures and nothing more, which is why `pypft.bessel_zero.check_adequacy`
 is fitted on the relative L2 error instead (next section). Accuracy statements in this package report
 the relative L2 error alongside `E_avg`.
 
 **The three-part answer** to "can the PFT be applied to a uniformly polar-sampled image?":
 
-1. As a discrete transform, `forward_pft`/`inverse_pft` apply to any `(n_radial, n_angular)` array,
+1. As a discrete transform, `kspace_from_image`/`image_from_kspace` apply to any `(n_radial, n_angular)` array,
    uniformly sampled or not: they invert each other exactly, and every discrete rule (orthogonality,
    shift, convolution, Parseval) holds. Part II states that the transforms can be applied to any matrix.
 2. As an approximation of the continuous 2-D Fourier transform, the input must be samples at
    $(r_{pk}, \theta_p)$, and the output approximates samples at $(\rho_{qm}, \psi_q)$. A uniform polar
-   image must be interpolated along each spoke onto `PolarGrid.r` first
-   (`pypft.grid.resample_uniform_polar`), never fed as-is.
+   image must be interpolated along each spoke onto `BesselZeroGrid.r` first
+   (`pypft.bessel_zero.resample_uniform_polar`), never fed as-is.
 3. Even on the grid, the approximation carries the identification error above. It is small only when the
    function's content varies slowly across the per-spoke radius offsets; the relative L2 error, not
    `E_avg`, is the honest measure of it.
 
 ## Grid: `check_adequacy` is fitted on the relative L2 error
 
-`pypft.grid.check_adequacy` predicts the forward transform's relative L2 error from
+`pypft.bessel_zero.check_adequacy` predicts the forward transform's relative L2 error from
 `(n_angular, n_radial)` alone, with a log-log least-squares fit
 $\log_2 e = c_0 + c_1 \log_2 n_\text{angular} + c_2 \log_2 n_\text{radial}$, and warns when the
-prediction exceeds a threshold. The measured quantity is the relative L2 error of `forward_pft` of the
+prediction exceeds a threshold. The measured quantity is the relative L2 error of `kspace_from_image` of the
 centered Gaussian $e^{-r^2}$ sampled on the grid, against $\pi e^{-\rho^2/4}$ on the grid's own
 $(\rho_{qm}, \psi_q)$, at `R=40`:
 
@@ -204,8 +204,8 @@ object. A grid it accepts can therefore still give a large error; silence is nec
 PyPFT has two ways to transform polar data. They trade exact invertibility against accuracy as an
 approximation of the continuous 2-D Fourier transform, so neither replaces the other.
 
-- **The exact path** (`pypft.forward_pft`/`pypft.inverse_pft`, and every `pypft.BaseSignal` step) is
-  Baddour's discrete PFT on `PolarGrid`: square and exactly invertible for any array, with every discrete
+- **The exact path** (`pypft.BesselZeroPlan.kspace_from_image`/`pypft.BesselZeroPlan.image_from_kspace`, and every `pypft.BaseSignal` step) is
+  Baddour's discrete PFT on `BesselZeroGrid`: square and exactly invertible for any array, with every discrete
   rule (orthogonality, shift, convolution, Parseval) holding exactly. As an approximation of the
   continuous transform it carries the spoke-to-harmonic identification error of the grid section above.
   It is the default everywhere.
@@ -216,13 +216,13 @@ approximation of the continuous 2-D Fourier transform, so neither replaces the o
 **The route.** Forward, in three stages, with no new DHT or DFT kernel:
 
 1. *True rings in.* Harmonic $n$ is computed from samples on rings at its own radii $r_{nk}$ (row $i$ of
-   `PolarGrid.r` for `harmonics[i] == n`), by an angular quadrature around each ring, scaled to
+   `BesselZeroGrid.r` for `harmonics[i] == n`), by an angular quadrature around each ring, scaled to
    `pypft.dft.angular_dft`'s own scale. `sample_harmonics_cartesian` samples a Cartesian image at
    `n_quadrature` angles (default one per pixel of arc on the outermost ring); `sample_harmonics_uniform_polar`
    interpolates every spoke of uniform polar data along the radius (a cubic spline) and uses only the
    data's own spokes as the quadrature. Uniform polar data already has true rings, so no angle is
    interpolated. The result is a spatial-harmonic array: it enters the domain chain one step in.
-2. *The existing per-harmonic DHT*, `pypft.transform.scaled_hankel`, gives $F_n(\rho_{nm})$.
+2. *The existing per-harmonic DHT*, `pypft.bessel_zero.scaled_hankel`, gives $F_n(\rho_{nm})$.
 3. *Each spoke's own radii out.* `evaluate_frequency` evaluates every $F_n$ at every output spoke's
    $\rho_{qm}$ through the DHT's Fourier-Bessel expansion, and sums
    $\frac{1}{N_2} \sum_n F_n(\rho_{qm}) e^{i n \psi_q}$ on each spoke. With $g = Y^{|n|N} x$ the
@@ -274,7 +274,7 @@ at rounding error ($\le 3 \times 10^{-13}$) in every row.
   $2\pi a J_1(\rho a)/\rho \, e^{-i \boldsymbol{\rho} \cdot \mathbf{x}_0}$, on `n_radial=192,
   n_angular=48, R=1` (the maze fixture's `R` and spoke count): exact path 2.70, ring route from four
   times as many uniform radii 0.067, from a 2048-angle quadrature 0.043. The maze fixture's two spectra
-  (`maze_polar.tif` through `forward_pft`, and `scripts/make_maze.py`'s `sample_maze_rings` through the
+  (`maze_polar.tif` through `kspace_from_image`, and `scripts/make_maze.py`'s `sample_maze_rings` through the
   route) differ by 4.56 relative to the route's, consistent with the disk.
 
 **The inverse is limited by the frequency grid's central gap.** Spoke $q$ has no sample below
@@ -290,15 +290,15 @@ $(|n| - |q|)\pi / (2R)$, the value is taken as 0, the grid's own band-limit assu
 extrapolation over that many sample spacings diverges on broadband content (4.42 against 4.06 on the
 disk) and changes nothing on the Gaussians. An exact inverse of the route would need the
 $N_1 N_2 \times N_1 N_2$ evaluation operator inverted, which is out of reach at these sizes; the exact
-path's `inverse_pft` remains the exact inverse.
+path's `image_from_kspace` remains the exact inverse.
 
 **From uniform frequency data the inverse has no gap.** `inverse_pft_ring(F, grid, radius=...)` reads
 uniform polar frequency data (radially acquired k-space, `pypft.acquisition`) the way
 `sample_harmonics_uniform_polar` reads uniform space data: every data spoke is interpolated along the
 radius onto every harmonic's $\rho_{nm}$, and the quadrature runs over the data's own spokes. Uniform
 data starts at frequency 0, so nothing is extrapolated inside the central gap above, and the inverse is
-as accurate as the forward route. `pypft.grid.resample_uniform_polar_frequency` is the exact path's
-counterpart, onto `grid.rho` for `inverse_pft`. Measured against the analytic inverse, relative L2:
+as accurate as the forward route. `pypft.bessel_zero.resample_uniform_polar_frequency` is the exact path's
+counterpart, onto `grid.rho` for `image_from_kspace`. Measured against the analytic inverse, relative L2:
 
 | grid (`n_radial`, `n_angular`, `R`) | data                                      | Gaussian                                  | ring, uniform                  | exact path           |
 | ----------------------------------- | ----------------------------------------- | ----------------------------------------- | ------------------------------ | -------------------- |
@@ -419,8 +419,8 @@ else: the batch axis is not a coordinate of the sample but the axis after the sa
 `POLAR_SAMPLE_NDIM` (2) for a polar sample, and it is named only by `DEFAULT_BATCH_AXIS = -1`. "3-D" never
 means "a batch of 2-D samples", since a spherical or cylindrical sample is itself three-dimensional. Under
 the naming layer, the steps stay axis-flexible: `pypft.dft.angular_dft`, `pypft.dht.hankel_transform` and
-`pypft.transform.scaled_hankel` take their axes explicitly and accept any rank, so a layer with a different
-layout applies the same steps on whichever axes it names. Only `forward_pft`/`inverse_pft` and the signal
+`pypft.bessel_zero.scaled_hankel` take their axes explicitly and accept any rank, so a layer with a different
+layout applies the same steps on whichever axes it names. Only `kspace_from_image`/`image_from_kspace` and the signal
 classes fix the polar layout.
 
 ## Visualization: phase color range is pinned to `[-pi, pi]`

@@ -141,7 +141,7 @@ The project does not ship editor configuration. If you use VS Code, these extens
 
   `benchmarks/run_dft_benchmarks.py` and `benchmarks/run_pft_benchmarks.py` work the same way.
 
-- Regenerate the maze test fixture (`tests/samples/maze_polar.tif`, with `maze_uniform_polar.tif`, `maze_cartesian.png` and `maze_source.png` next to it). `scripts/make_maze.py` carves a perfect circular maze (concentric rings of cells around a courtyard) from a fixed seed and evaluates its walls analytically twice: at a `PolarGrid`'s own sample points (`maze_polar.tif`, which feeds `forward_pft` directly) and on a uniform polar grid with the same spokes and sample counts (`maze_uniform_polar.tif`, which goes through `resample_uniform_polar` first). A third helper, `sample_maze_rings`, computes the maze's harmonics on each harmonic's own true rings, the input of the ring-consistent route (`forward_pft_ring`); it writes no file, so the route's input is generated on the fly by the notebook and tests. The script writes all four files; its defaults reproduce the committed files exactly, which `tests/test_make_maze.py` checks. The default grid triggers `check_adequacy`'s warning, which is expected: the maze is a display and regression image, not an accuracy reference.
+- Regenerate the maze test fixture (`tests/samples/maze_polar.tif`, with `maze_uniform_polar.tif`, `maze_cartesian.png` and `maze_source.png` next to it). `scripts/make_maze.py` carves a perfect circular maze (concentric rings of cells around a courtyard) from a fixed seed and evaluates its walls analytically twice: at a `BesselZeroGrid`'s own sample points (`maze_polar.tif`, which feeds `kspace_from_image` directly) and on a uniform polar grid with the same spokes and sample counts (`maze_uniform_polar.tif`, which goes through `resample_uniform_polar` first). A third helper, `sample_maze_rings`, computes the maze's harmonics on each harmonic's own true rings, the input of the ring-consistent route (`forward_pft_ring`); it writes no file, so the route's input is generated on the fly by the notebook and tests. The script writes all four files; its defaults reproduce the committed files exactly, which `tests/test_make_maze.py` checks. The default grid triggers `check_adequacy`'s warning, which is expected: the maze is a display and regression image, not an accuracy reference.
 
   ```bash
   uv run python scripts/make_maze.py
@@ -214,11 +214,11 @@ def process(val1: int, val2: int) -> float:
 
 ### Keyword arguments
 
-Wherever a call site can pass an argument by keyword, it should: prefer `PolarGrid(n_radial=383, n_angular=15, R=40.0)` over `PolarGrid(383, 15, 40.0)`. This applies to calls into PyPFT's own API and to third-party calls (NumPy, SciPy, and so on). The only exemptions are callees whose own signature forces positional-only arguments.
+Wherever a call site can pass an argument by keyword, it should: prefer `BesselZeroGrid(n_radial=383, n_angular=15, R=40.0)` over `BesselZeroGrid(383, 15, 40.0)`. This applies to calls into PyPFT's own API and to third-party calls (NumPy, SciPy, and so on). The only exemptions are callees whose own signature forces positional-only arguments.
 
 ### Type annotations and validators
 
-Every function signature carries type annotations, and every public input is validated. Validators for shared and third-party types live in `src/pypft/utils/validators.py`; read its module docstring before adding one. Validators for types defined inside PyPFT live on the class where that type is defined (for example, `PolarGrid`'s own type-validator lives in `src/pypft/grid.py`), to avoid circular imports. Type-validators are named `type_is_<typename>` and raise `TypeError`; value-validators are named `value_<is|has|should|...>_<condition>` and raise `ValueError`.
+Every function signature carries type annotations, and every public input is validated. Validators for shared and third-party types live in `src/pypft/utils/validators.py`; read its module docstring before adding one. Validators for types defined inside PyPFT live on the class where that type is defined (for example, `BesselZeroGrid`'s own type-validator lives in `src/pypft/bessel_zero/grid.py`), to avoid circular imports. Type-validators are named `type_is_<typename>` and raise `TypeError`; value-validators are named `value_<is|has|should|...>_<condition>` and raise `ValueError`.
 
 ### Docstrings
 
@@ -247,7 +247,7 @@ A tutorial notebook that states a result from a paper cites it with a numbered l
 Tutorial notebooks are read as documentation, top to bottom, so they follow a few more rules:
 
 - Write each Markdown paragraph and each list item on a single source line. Don't wrap lines by hand; the viewer wraps them.
-- Render math with `$...$` inline and `$$...$$` for display equations. Backticks are for Python identifiers only, such as `grid.r` or `forward_pft`, never for formulas.
+- Render math with `$...$` inline and `$$...$$` for display equations. Backticks are for Python identifiers only, such as `grid.r` or `kspace_from_image`, never for formulas.
 - Give every code cell a short comment per logical step (build the grid, sample, transform, compare, plot), so the cell reads on its own.
 - When a cell's point is a shape, a distribution, or an error pattern, plot it; a bare printed number only supplements a figure or serves as a pass/fail check.
 - In a notebook that draws figures, start the first code cell with `%matplotlib inline`, after a one-line comment saying it draws each figure below the cell that makes it, so figures appear inline whatever backend the viewer's kernel defaults to.
