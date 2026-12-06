@@ -180,6 +180,9 @@ branch is develop", `pull_request_target`, checks out nothing) fails a pull requ
 unless its head is `develop` of this repository. `Build-Distribution.ps1 -Tag` also fails unless
 the tag's commit is on `origin/main` (`publish.yml` checks out full history for it).
 
+Read the Docs builds pull requests into `main` only: `.readthedocs.yaml`'s `post_checkout` job asks
+GitHub's API for the pull request's base and exits 183 (cancel) when it is `develop`.
+
 No inline shell logic lives in the YAML, so a red CI leg is always reproducible locally (the two
 exceptions only compare event fields).
 
