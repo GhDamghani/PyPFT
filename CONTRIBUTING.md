@@ -247,7 +247,7 @@ Tutorial notebooks are read as documentation, top to bottom, so they follow a fe
 
 ### Markdown tables
 
-Every table in a tracked Markdown file is prettified: each cell padded to its column's widest cell, the delimiter row dashed to the same width, alignment colons kept. This is the format of the Markdown Table Prettifier extension (`darkriszty.markdown-table-prettify`), so formatting a table there gives the same result. The `prettify-markdown-tables` commit hook applies it, and `tests/test_markdown_tables.py` fails on any table that is not prettified. To prettify every tracked Markdown file by hand, or only check them (`--check` exits 1 if any file would change):
+Every table in a tracked Markdown file is prettified: each cell padded to its column's widest cell, the delimiter row dashed to the same width, alignment colons kept. This is the format of the Markdown Table Prettifier extension (`darkriszty.markdown-table-prettify`), so formatting a table there gives the same result. The `prettify-markdown-tables` commit hook applies it. To prettify every tracked Markdown file by hand, or only check them (`--check` exits 1 if any file would change):
 
 ```powershell
 python scripts/prettify_markdown_tables.py --check

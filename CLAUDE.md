@@ -993,8 +993,7 @@ American spelling (`center`, `toward`). `08_visualization` saves its trace into 
   padded to the column's widest cell and its delimiter row dashed to the same width (`:` markers kept),
   the format of the `darkriszty.markdown-table-prettify` VS Code extension. `python
   scripts/prettify_markdown_tables.py [--check] [paths]` (stdlib only; defaults to every tracked
-  `.md`) does it; the `prettify-markdown-tables` pre-commit hook runs it and
-  `tests/test_markdown_tables.py` enforces it. Tables inside code fences and notebook Markdown cells
+  `.md`) does it; the `prettify-markdown-tables` pre-commit hook runs it. Tables inside code fences and notebook Markdown cells
   are not touched. Write or edit a table, then run the script before committing.
 - **Line length**: 88 chars everywhere — `pyproject.toml`'s `[tool.black]`/`[tool.flake8]`, `README.md`,
   and `.vscode/settings.json` (editor rulers, `rewrap.wrappingColumn`) all agree.
