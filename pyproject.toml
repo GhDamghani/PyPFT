@@ -105,6 +105,10 @@ dev = [
     "pre-commit>=4.0",
     "nbstripout>=0.8",
 ]
+proofs = [
+    "mpmath>=1.3.0",
+    "sympy>=1.14.0",
+]
 
 [tool.uv]
 # Pin development and the "minimum" leg of the CI matrix to the *floor* of each
@@ -172,3 +176,10 @@ filterwarnings = [
   # not from PyPFT, and matplotlib's floors on 3.12-3.14 all predate 3.11.
   "ignore:'[A-Za-z]+' deprecated - use '[a-z_]+':DeprecationWarning",
 ]
+
+[tool.pyright]
+# proofs/ is SymPy, whose stubs do not type its operator overloads; it is checked by
+# running it (proofs/run_proofs.py), not by pyright. extraPaths resolves
+# tests/test_proofs.py's imports of it.
+exclude = ["**/node_modules", "**/__pycache__", "**/.*", "proofs"]
+extraPaths = ["proofs"]

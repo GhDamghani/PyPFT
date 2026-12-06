@@ -73,15 +73,15 @@ pypft.render_cartesian(signal=spectrum, height=256, width=256)
 
 ## What's inside
 
-| Module | What it does | Tutorial |
-| --- | --- | --- |
-| `pypft.dht` | The discrete Hankel transform | `03_discrete_hankel_transform` |
-| `pypft.PolarGrid` | The transform's own sampling grid, with adequacy warnings | `02_sampling_grids` |
-| `forward_pft`, `inverse_pft` | The exact discrete PFT and its inverse, single samples or batches | `05_pft_and_ipft`, `06_batches` |
-| `forward_pft_ring`, `inverse_pft_ring` | The ring-consistent route to the continuous transform | `05_pft_and_ipft` |
-| `PolarDomain`, signal classes | Typed signals that move along the chain | `04_domains` |
-| `pypft.acquisition` | Radial k-space lines into the polar layout | `09_experimental_data` |
-| `plot_signal`, `render_cartesian` | Figures for every domain | `08_visualization` |
+| Module                                 | What it does                                                      | Tutorial                        |
+| -------------------------------------- | ----------------------------------------------------------------- | ------------------------------- |
+| `pypft.dht`                            | The discrete Hankel transform                                     | `03_discrete_hankel_transform`  |
+| `pypft.PolarGrid`                      | The transform's own sampling grid, with adequacy warnings         | `02_sampling_grids`             |
+| `forward_pft`, `inverse_pft`           | The exact discrete PFT and its inverse, single samples or batches | `05_pft_and_ipft`, `06_batches` |
+| `forward_pft_ring`, `inverse_pft_ring` | The ring-consistent route to the continuous transform             | `05_pft_and_ipft`               |
+| `PolarDomain`, signal classes          | Typed signals that move along the chain                           | `04_domains`                    |
+| `pypft.acquisition`                    | Radial k-space lines into the polar layout                        | `09_experimental_data`          |
+| `plot_signal`, `render_cartesian`      | Figures for every domain                                          | `08_visualization`              |
 
 The tutorials live in [`notebooks/`](https://github.com/GhDamghani/PyPFT/tree/main/notebooks), starting at `00_installation_and_quickstart`, and in the [documentation](https://pypft.readthedocs.io) with the user guide and API reference.
 

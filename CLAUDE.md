@@ -85,6 +85,14 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
   none are part of `uv run pytest` (they live outside `testpaths`), since they're dev tooling, not a
   correctness check. All three write timestamped Markdown reports to the gitignored
   `.local_files/benchmarks/results/`.
+- Run the symbolic proofs: `uv run --group proofs python proofs/run_proofs.py [--fast]`. `proofs/`
+  (tracked, top level, not in the wheel) holds SymPy certificates of the prolate method's identities,
+  importing nothing from `src/pypft`; `proofs/README.md` explains claims, the five proof styles and the
+  five controls (deliberately false claims that must fail). The `proofs` dependency group (`sympy`,
+  `mpmath`) is not in a plain `uv sync`; `tests/test_proofs.py` runs the claims tagged `fast` and is
+  skipped without SymPy. CI never installs the group, so the proofs run only locally, by hand: they certify fixed paper identities and do not change with the code. Equation numbers come from an
+  optional `proofs/equations.json` the paper build writes. `proofs/` is black/isort
+  formatted but excluded from flake8 and pyright (SymPy's stubs do not type its operators).
 - Regenerate the package's Mermaid class diagram: `uv run python scripts/make_class_diagram.py
   [--output <path>]` — parses `src/pypft` with `ast` (nothing is imported, stdlib only), printing to
   stdout by default. `--no-private` gives the public-API view, `--no-module-functions` the pure-class
@@ -171,6 +179,9 @@ rulesets require, whatever the legs are named. `.github/workflows/main-source.ym
 branch is develop", `pull_request_target`, checks out nothing) fails a pull request into `main`
 unless its head is `develop` of this repository. `Build-Distribution.ps1 -Tag` also fails unless
 the tag's commit is on `origin/main` (`publish.yml` checks out full history for it).
+
+Read the Docs builds pull requests into `main` only: `.readthedocs.yaml`'s `post_checkout` job asks
+GitHub's API for the pull request's base and exits 183 (cancel) when it is `develop`.
 
 No inline shell logic lives in the YAML, so a red CI leg is always reproducible locally (the two
 exceptions only compare event fields).
@@ -978,6 +989,12 @@ American spelling (`center`, `toward`). `08_visualization` saves its trace into 
   rationale) belongs in `DESIGN_NOTES.md` at the repo root, referenced by file and section from the code it
   explains — not inlined. A one-off changelog-style note needed only while actively working belongs in a
   scratch file under `.local_files/` (gitignored), never committed into tracked source.
+- **Markdown tables are always prettified**: every pipe table in a tracked `.md` file has its cells
+  padded to the column's widest cell and its delimiter row dashed to the same width (`:` markers kept),
+  the format of the `darkriszty.markdown-table-prettify` VS Code extension. `python
+  scripts/prettify_markdown_tables.py [--check] [paths]` (stdlib only; defaults to every tracked
+  `.md`) does it; the `prettify-markdown-tables` pre-commit hook runs it. Tables inside code fences and notebook Markdown cells
+  are not touched. Write or edit a table, then run the script before committing.
 - **Line length**: 88 chars everywhere — `pyproject.toml`'s `[tool.black]`/`[tool.flake8]`, `README.md`,
   and `.vscode/settings.json` (editor rulers, `rewrap.wrappingColumn`) all agree.
 - **Code-sectioning comments**: `# ` + repeated character to fill the line width — `=` for a top-level

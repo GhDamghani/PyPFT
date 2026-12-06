@@ -82,7 +82,7 @@ To add or upgrade a dependency, don't hand-edit the version pins; use `uv add "<
 - `pyright`: static type checking.
 - `vulture`, `pytest-vulture`: dead-code detection.
 - `pytest`, `pytest-benchmark`, `pytest-cov`: tests, benchmarks, and coverage.
-- `pre-commit`: runs the notebook-stripping commit hook (`.pre-commit-config.yaml`, which calls `scripts/strip_notebook.py`).
+- `pre-commit`: runs the commit hooks (`.pre-commit-config.yaml`): notebook stripping (`scripts/strip_notebook.py`) and Markdown table prettifying (`scripts/prettify_markdown_tables.py`).
 - `nbmake`: executes and checks every tutorial notebook as part of the test suite.
 - `sphinx`, `furo`, `myst-nb`: the documentation build.
 - `notebook`, `ipython`, `ipdb`: interactive work, notebook authoring, and debugging.
@@ -244,6 +244,14 @@ Tutorial notebooks are read as documentation, top to bottom, so they follow a fe
 - Describe PyPFT's own conventions only. Don't name the libraries PyPFT uses internally for image resampling, or compare PyPFT's conventions to theirs.
 
 `tests/test_notebook_style.py` checks the first two rules and the `%matplotlib inline` rule, and `tests/test_no_backend_mentions.py` checks the last one, for every notebook under `notebooks/`. `tests/test_no_backend_mentions.py` also checks `README.md`, `CONTRIBUTING.md`, and the pages under `docs/`.
+
+### Markdown tables
+
+Every table in a tracked Markdown file is prettified: each cell padded to its column's widest cell, the delimiter row dashed to the same width, alignment colons kept. This is the format of the Markdown Table Prettifier extension (`darkriszty.markdown-table-prettify`), so formatting a table there gives the same result. The `prettify-markdown-tables` commit hook applies it. To prettify every tracked Markdown file by hand, or only check them (`--check` exits 1 if any file would change):
+
+```powershell
+python scripts/prettify_markdown_tables.py --check
+```
 
 ### Spelling
 
