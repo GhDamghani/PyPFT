@@ -1,0 +1,18 @@
+{
+ "family": "maze_uniform_difference",
+ "pypft_version": "0.15.0",
+ "inputs": {
+  "grid": {
+   "n_radial": 576,
+   "n_angular": 48,
+   "R": 1.0
+  },
+  "files": [
+   "maze_polar.tif",
+   "maze_uniform_polar.tif"
+  ]
+ },
+ "values": {
+  "relative_l2": 0.007760292419738322
+ }
+}

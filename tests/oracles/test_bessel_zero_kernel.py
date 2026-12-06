@@ -23,6 +23,7 @@ from pypft.transform import (
     scaled_hankel,
 )
 
+from ..fixture_store import decode_complex, load_fixture
 from ..strategies import over_strategies
 from .bessel_zero_kernel import kernel_matrix
 
@@ -86,6 +87,45 @@ def test_kernel_matrix_reproduces_every_scaled_hankel_strategy(
     expected = inverse_angular_dft(X=harmonic, axis=PolarAxis.ANGULAR)
     operator = kernel_matrix(grid=grid, direction=direction)
     actual = (operator @ values.ravel()).reshape(n_radial, n_angular)
+    np.testing.assert_allclose(actual, expected, rtol=1e-10, atol=1e-10)
+
+
+#: The oracle applied to a seeded input on a larger grid, stored once by
+#: ``scripts/make_regression_fixtures.py`` and rebuilt in the slow tier.
+_STORED_ORACLE = load_fixture("kernel_oracle")
+
+
+@over_strategies(PFTImplementation)
+@pytest.mark.parametrize("direction", list(Direction))
+def test_every_scaled_hankel_strategy_matches_the_stored_oracle_output(
+    direction, implementation
+):
+    """The pipeline reproduces the stored oracle output on its larger grid."""
+    grid = PolarGrid(**_STORED_ORACLE["inputs"]["grid"])
+    values = decode_complex(_STORED_ORACLE["inputs"]["values"])
+    harmonic = scaled_hankel(
+        values=angular_dft(x=values, axis=PolarAxis.ANGULAR),
+        grid=grid,
+        direction=direction,
+        axis=PolarAxis.RADIAL,
+        angular_axis=PolarAxis.ANGULAR,
+        implementation=implementation,
+    )
+    actual = inverse_angular_dft(X=harmonic, axis=PolarAxis.ANGULAR)
+    expected = decode_complex(_STORED_ORACLE["values"][direction.name.lower()])
+    np.testing.assert_allclose(actual, expected, rtol=1e-10, atol=1e-10)
+
+
+@pytest.mark.parametrize("direction", list(Direction))
+def test_forward_and_inverse_pft_match_the_stored_oracle_output(direction):
+    """``forward_pft``/``inverse_pft`` reproduce the stored oracle output."""
+    grid = PolarGrid(**_STORED_ORACLE["inputs"]["grid"])
+    values = decode_complex(_STORED_ORACLE["inputs"]["values"])
+    if direction is Direction.FORWARD:
+        actual = forward_pft(f=values, grid=grid)
+    else:
+        actual = inverse_pft(F=values, grid=grid)
+    expected = decode_complex(_STORED_ORACLE["values"][direction.name.lower()])
     np.testing.assert_allclose(actual, expected, rtol=1e-10, atol=1e-10)
 
 

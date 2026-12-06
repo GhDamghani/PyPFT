@@ -25,29 +25,23 @@ from pypft.transform import (
     scaled_hankel,
 )
 
+from .fixture_store import load_fixture, make_regression_fixtures
 from .fixtures import gaussian_F, gaussian_f, shepp_logan_phantom
 from .strategies import over_strategies
 
 _R = 40.0
 
-#: ``(n_angular, n_radial, expected_avg_dB, expected_max_dB)``, measured
-#: directly from this exact forward-PFT computation (``n_radial`` here is
-#: Baddour's "N1 - 1", so ``N1=383`` is ``n_radial=382``). The first three
-#: rows are Yao & Baddour Part II's own published figures (``N1=383``); the
-#: rest extend across ``n_radial`` to show the N1-must-grow-with-N2
-#: trade-off. The paper's own ``N1=1535`` rows are omitted here to keep the
-#: routine suite fast -- each extra row costs a full per-harmonic kernel
-#: build up to that row's highest order.
-_FORWARD_MEASURED = [
-    (15, 382, -63.80, -8.38),
-    (16, 382, -62.39, -7.72),
-    (17, 382, -61.92, -7.15),
-    (15, 766, -88.37, -14.95),
-    (32, 382, -52.05, -0.65),
-    (32, 766, -76.76, -7.72),
-    # The two largest grids take ~7 s and ~20 s: the slow tier runs them.
-    pytest.param(64, 382, -41.40, 6.93, marks=pytest.mark.slow),
-    pytest.param(64, 766, -65.25, -0.66, marks=pytest.mark.slow),
+#: Yao & Baddour Part II's own published forward figures at ``N1=383``
+#: (``n_radial=382``): ``(n_angular, E_avg dB, E_max dB)``.
+_PUBLISHED_FORWARD = [(15, -63.80, -8.38), (16, -62.39, -7.72), (17, -61.92, -7.15)]
+
+#: The stored forward dB errors (``tests/regression/forward_errors.json``) extend
+#: the published rows across grid sizes to show the N1-must-grow-with-N2
+#: trade-off. Rows this cheap are recomputed here; every row is recomputed in the
+#: slow tier (``tests/test_regression_fixtures.py``).
+_STORED_FORWARD = load_fixture("forward_errors")["values"]
+_CHEAP_FORWARD = [
+    row for row in _STORED_FORWARD if row["n_radial"] <= 382 and row["n_angular"] <= 32
 ]
 
 
@@ -62,24 +56,51 @@ def _forward_error_db(n_angular: int, n_radial: int) -> tuple[float, float]:
     :rtype: tuple[float, float]
 
     """
-    grid = PolarGrid(n_radial=n_radial, n_angular=n_angular, R=_R)
-    f = gaussian_f(grid.r.T)  # grid.r is (n_angular, n_radial); transpose to match
-    F = forward_pft(f=f, grid=grid)
-    expected = gaussian_F(grid.rho.T)
-    err_db = 20 * np.log10(np.abs(expected - F) / np.max(np.abs(F)))
-    return float(err_db.mean()), float(err_db.max())
+    return make_regression_fixtures.forward_error_db(
+        n_angular=n_angular, n_radial=n_radial
+    )
 
 
 @pytest.mark.parametrize(
-    "n_angular,n_radial,expected_avg,expected_max", _FORWARD_MEASURED
+    ("n_angular", "expected_avg", "expected_max"), _PUBLISHED_FORWARD
 )
-def test_forward_pft_matches_measured_error_across_grid_sizes(
-    n_angular, n_radial, expected_avg, expected_max
+def test_stored_forward_errors_reproduce_the_published_figures(
+    n_angular, expected_avg, expected_max
 ):
-    """``forward_pft`` reproduces the measured average/max dB error at each size."""
-    avg_db, max_db = _forward_error_db(n_angular=n_angular, n_radial=n_radial)
-    assert avg_db == pytest.approx(expected_avg, abs=0.15)
-    assert max_db == pytest.approx(expected_max, abs=0.15)
+    """The stored errors at ``N1=383`` are Yao & Baddour Part II's own figures."""
+    (row,) = [
+        row
+        for row in _STORED_FORWARD
+        if row["n_angular"] == n_angular and row["n_radial"] == 382
+    ]
+    assert row["average_db"] == pytest.approx(expected_avg, abs=0.01)
+    assert row["max_db"] == pytest.approx(expected_max, abs=0.01)
+
+
+@pytest.mark.parametrize(
+    "row", _CHEAP_FORWARD, ids=lambda row: f"{row['n_angular']}x{row['n_radial']}"
+)
+def test_forward_pft_matches_the_stored_error(row):
+    """``forward_pft`` reproduces the stored average/max dB error of a cheap grid."""
+    avg_db, max_db = _forward_error_db(
+        n_angular=row["n_angular"], n_radial=row["n_radial"]
+    )
+    assert avg_db == pytest.approx(row["average_db"], abs=1e-6)
+    assert max_db == pytest.approx(row["max_db"], abs=1e-6)
+
+
+def test_stored_forward_errors_improve_with_n_radial_and_worsen_with_n_angular():
+    """Doubling ``n_radial`` lowers ``E_avg``; doubling ``n_angular`` raises it."""
+    average = {
+        (row["n_angular"], row["n_radial"]): row["average_db"]
+        for row in _STORED_FORWARD
+    }
+    for n_angular in (15, 32, 64):
+        assert average[(n_angular, 766)] < average[(n_angular, 382)]
+    for n_radial in (382, 766):
+        assert (
+            average[(15, n_radial)] < average[(32, n_radial)] < average[(64, n_radial)]
+        )
 
 
 def test_forward_pft_meets_the_accuracy_gate_at_the_papers_own_parameters():

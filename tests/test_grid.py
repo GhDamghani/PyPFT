@@ -18,6 +18,9 @@ from scipy.special import jn_zeros
 from pypft.dft import harmonics
 from pypft.dht import sample_points
 from pypft.grid import (
+    _ADEQUACY_INTERCEPT_LOG2,
+    _ADEQUACY_N_ANGULAR_COEFFICIENT,
+    _ADEQUACY_N_RADIAL_COEFFICIENT,
     AdequacyWarning,
     LimitKind,
     NyquistWarning,
@@ -27,7 +30,8 @@ from pypft.grid import (
     check_nyquist_adequacy,
     sample_cartesian,
 )
-from pypft.transform import forward_pft
+
+from .fixture_store import load_fixture
 
 _R = 40.0
 _N_RADIAL = 383
@@ -161,19 +165,43 @@ def test_check_adequacy_is_silent_at_the_n_radial_it_suggests():
 _ADEQUACY_FIT_FACTOR = 1.2
 
 
+#: The fit points, measured once by ``scripts/make_regression_fixtures.py`` and
+#: recomputed in the slow tier (``tests/test_regression_fixtures.py``).
+_ADEQUACY_POINTS = load_fixture("adequacy_fit_points")["values"]
+
+
 @pytest.mark.parametrize(
-    argnames=("n_angular", "n_radial"), argvalues=[(15, 383), (32, 383), (15, 767)]
+    "point", _ADEQUACY_POINTS, ids=lambda p: f"{p['n_angular']}x{p['n_radial']}"
 )
-def test_check_adequacy_fit_predicts_the_measured_relative_l2_error(
-    n_angular: int, n_radial: int
-) -> None:
-    """The fit reproduces a fresh measurement of the centered Gaussian's error."""
-    grid = PolarGrid(n_radial=n_radial, n_angular=n_angular, R=_R)
-    computed = forward_pft(f=np.exp(-(grid.r.T**2)) + 0j, grid=grid)
-    exact = np.pi * np.exp(-(grid.rho.T**2) / 4)
-    measured = np.linalg.norm(computed - exact) / np.linalg.norm(exact)
-    predicted = _predicted_forward_relative_l2(n_angular=n_angular, n_radial=n_radial)
-    assert 1 / _ADEQUACY_FIT_FACTOR < predicted / measured < _ADEQUACY_FIT_FACTOR
+def test_check_adequacy_fit_predicts_the_stored_relative_l2_error(point) -> None:
+    """The fit is within its stated factor of every stored measurement."""
+    predicted = _predicted_forward_relative_l2(
+        n_angular=point["n_angular"], n_radial=point["n_radial"]
+    )
+    ratio = predicted / point["relative_l2"]
+    assert 1 / _ADEQUACY_FIT_FACTOR < ratio < _ADEQUACY_FIT_FACTOR
+
+
+def test_check_adequacy_coefficients_are_the_least_squares_fit_of_the_stored_points():
+    """Refitting the stored points gives the coefficients ``check_adequacy`` uses."""
+    design = np.array(
+        [
+            [1.0, np.log2(p["n_angular"]), np.log2(p["n_radial"])]
+            for p in _ADEQUACY_POINTS
+        ]
+    )
+    target = np.log2([p["relative_l2"] for p in _ADEQUACY_POINTS])
+    coefficients, *_ = np.linalg.lstsq(a=design, b=target, rcond=None)
+    # The module stores the coefficients to three decimals; they agree within 1e-3.
+    np.testing.assert_allclose(
+        coefficients,
+        [
+            _ADEQUACY_INTERCEPT_LOG2,
+            _ADEQUACY_N_ANGULAR_COEFFICIENT,
+            _ADEQUACY_N_RADIAL_COEFFICIENT,
+        ],
+        atol=1e-3,
+    )
 
 
 def test_check_nyquist_adequacy_is_silent_within_the_oracle_band_limit():
