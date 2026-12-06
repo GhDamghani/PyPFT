@@ -1,6 +1,6 @@
-"""Tests for the transform's own sampling grid (``pypft.grid``).
+"""Tests for the transform's own sampling grid (``pypft.bessel_zero.grid``).
 
-Three concerns are checked: that ``PolarGrid.r``/``.rho`` reproduce the MATLAB
+Three concerns are checked: that ``BesselZeroGrid.r``/``.rho`` reproduce the MATLAB
 appendix's own space-limited formulas (Eqs. A-2/A-4) independently of
 ``pypft.dht``'s internals, that the frozen/hashable value-object contract holds, and
 that ``check_adequacy``/``check_nyquist_adequacy`` warn exactly when the underlying
@@ -15,23 +15,23 @@ import numpy as np
 import pytest
 from scipy.special import jn_zeros
 
-from pypft.dft import harmonics
-from pypft.dht import sample_points
-from pypft.grid import (
+from pypft.bessel_zero.grid import (
     _ADEQUACY_INTERCEPT_LOG2,
     _ADEQUACY_N_ANGULAR_COEFFICIENT,
     _ADEQUACY_N_RADIAL_COEFFICIENT,
     AdequacyWarning,
+    BesselZeroGrid,
     LimitKind,
     NyquistWarning,
-    PolarGrid,
     _predicted_forward_relative_l2,
-    check_adequacy,
-    check_nyquist_adequacy,
+)
+from pypft.bessel_zero.resample import (
     sample_cartesian,
 )
+from pypft.dft import harmonics
+from pypft.dht import sample_points
 
-from .fixture_store import load_fixture
+from ..fixture_store import load_fixture
 
 _R = 40.0
 _N_RADIAL = 383
@@ -42,7 +42,7 @@ def _manual_space_limited_r_rho(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Reproduce the MATLAB appendix's A-2/A-4 formulas directly from Bessel zeros.
 
-    Independent of ``pypft.dht``/``pypft.grid`` -- built straight from
+    Independent of ``pypft.dht``/``pypft.bessel_zero.grid`` -- built straight from
     ``scipy.special.jn_zeros`` -- so this is an external oracle, not a
     reimplementation of the code under test.
     """
@@ -60,8 +60,8 @@ def _manual_space_limited_r_rho(
 
 @pytest.mark.parametrize("n_angular", [15, 16])
 def test_r_and_rho_match_the_appendix_formulas(n_angular):
-    """``PolarGrid.r``/``.rho`` match the appendix's A-2/A-4 formulas."""
-    grid = PolarGrid(n_radial=_N_RADIAL, n_angular=n_angular, R=_R)
+    """``BesselZeroGrid.r``/``.rho`` match the appendix's A-2/A-4 formulas."""
+    grid = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=n_angular, R=_R)
     expected_r, expected_rho = _manual_space_limited_r_rho(
         n_angular=n_angular, n_radial=_N_RADIAL, R=_R
     )
@@ -75,7 +75,7 @@ def test_r_and_rho_match_the_appendix_formulas(n_angular):
 
 def test_r_at_harmonic_zero_matches_dht_sample_points_exactly():
     """The key cross-check: harmonic 0's row is ``pypft.dht.sample_points``'s own r."""
-    grid = PolarGrid(n_radial=_N_RADIAL, n_angular=15, R=_R)
+    grid = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=15, R=_R)
     zero_row = int(np.where(grid.harmonics == 0)[0][0])
     expected_r, expected_rho = sample_points(n=0, size=_N_RADIAL, R=_R)
     np.testing.assert_array_equal(grid.r[zero_row, :], expected_r)
@@ -84,10 +84,10 @@ def test_r_at_harmonic_zero_matches_dht_sample_points_exactly():
 
 def test_band_limited_swaps_r_and_rho_relative_to_space_limited():
     """A band-limited grid's ``r``/``rho`` are the space-limited grid's, swapped."""
-    space = PolarGrid(
+    space = BesselZeroGrid(
         n_radial=_N_RADIAL, n_angular=15, R=_R, limit_kind=LimitKind.SPACE_LIMITED
     )
-    band = PolarGrid(
+    band = BesselZeroGrid(
         n_radial=_N_RADIAL, n_angular=15, R=_R, limit_kind=LimitKind.BAND_LIMITED
     )
     np.testing.assert_array_equal(band.r, space.rho)
@@ -97,7 +97,7 @@ def test_band_limited_swaps_r_and_rho_relative_to_space_limited():
 @pytest.mark.parametrize("n_angular", [15, 16])
 def test_theta_and_psi_are_identical_and_centered(n_angular):
     """``theta``/``psi`` agree and place harmonic 0 at angle 0."""
-    grid = PolarGrid(n_radial=_N_RADIAL, n_angular=n_angular, R=_R)
+    grid = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=n_angular, R=_R)
     np.testing.assert_array_equal(grid.theta, grid.psi)
     zero_row = int(np.where(grid.harmonics == 0)[0][0])
     assert grid.theta[zero_row] == pytest.approx(0.0)
@@ -106,16 +106,16 @@ def test_theta_and_psi_are_identical_and_centered(n_angular):
 
 def test_polar_grid_is_frozen():
     """Fields cannot be reassigned after construction."""
-    grid = PolarGrid(n_radial=_N_RADIAL, n_angular=15, R=_R)
+    grid = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=15, R=_R)
     with pytest.raises(dataclasses.FrozenInstanceError):
         grid.R = 1.0  # type: ignore[misc]
 
 
 def test_polar_grid_is_hashable_and_usable_as_a_dict_key():
     """Equal grids hash equal, so a grid can key a cache the way ``(n, size)`` does."""
-    grid_a = PolarGrid(n_radial=_N_RADIAL, n_angular=15, R=_R)
-    grid_b = PolarGrid(n_radial=_N_RADIAL, n_angular=15, R=_R)
-    grid_c = PolarGrid(n_radial=_N_RADIAL, n_angular=16, R=_R)
+    grid_a = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=15, R=_R)
+    grid_b = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=15, R=_R)
+    grid_c = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=16, R=_R)
     assert grid_a == grid_b
     assert hash(grid_a) == hash(grid_b)
     cache = {grid_a: "cached"}
@@ -137,28 +137,28 @@ def test_polar_grid_rejects_wrong_field_types(field, value):
     kwargs = {"n_radial": _N_RADIAL, "n_angular": 15, "R": _R}
     kwargs[field] = value
     with pytest.raises(TypeError):
-        PolarGrid(**kwargs)
+        BesselZeroGrid(**kwargs)
 
 
 def test_check_adequacy_is_silent_for_the_papers_reference_grid():
     """No warning for ``N2=15, N1=383``, the reference grid that sets the threshold."""
-    check_adequacy(
-        grid=PolarGrid(n_radial=382, n_angular=15, R=_R)
-    )  # filterwarnings=error catches any warning
+    BesselZeroGrid(
+        n_radial=382, n_angular=15, R=_R
+    ).check_adequacy()  # filterwarnings=error catches any warning
 
 
 def test_check_adequacy_warns_for_a_grid_with_positive_measured_e_max():
     """Warns for ``N2=64, N1=383``, the combination measured to give positive E_max."""
     with pytest.warns(AdequacyWarning, match="relative L2"):
-        check_adequacy(grid=PolarGrid(n_radial=383, n_angular=64, R=_R))
+        BesselZeroGrid(n_radial=383, n_angular=64, R=_R).check_adequacy()
 
 
 def test_check_adequacy_is_silent_at_the_n_radial_it_suggests():
     """The suggested ``n_radial`` meets the threshold the warning reports."""
     with pytest.warns(AdequacyWarning) as caught:
-        check_adequacy(grid=PolarGrid(n_radial=383, n_angular=64, R=_R))
+        BesselZeroGrid(n_radial=383, n_angular=64, R=_R).check_adequacy()
     suggested = int(str(caught[0].message).rsplit(">= ", maxsplit=1)[1].rstrip("."))
-    check_adequacy(grid=PolarGrid(n_radial=suggested, n_angular=64, R=_R))
+    BesselZeroGrid(n_radial=suggested, n_angular=64, R=_R).check_adequacy()
 
 
 #: The fit's largest measured residual is a factor of 1.11; this allows 1.2.
@@ -206,26 +206,26 @@ def test_check_adequacy_coefficients_are_the_least_squares_fit_of_the_stored_poi
 
 def test_check_nyquist_adequacy_is_silent_within_the_oracle_band_limit():
     """No warning at the paper's own ``Wr=30`` band limit for ``N1=383, R=40``."""
-    check_nyquist_adequacy(
-        grid=PolarGrid(n_radial=383, n_angular=15, R=_R), band_limit=30.0
+    BesselZeroGrid(n_radial=383, n_angular=15, R=_R).check_nyquist_adequacy(
+        band_limit=30.0
     )
 
 
 def test_check_nyquist_adequacy_warns_when_n_radial_is_too_small():
     """Warns when ``band_limit`` is far larger than ``N1`` can support."""
     with pytest.warns(NyquistWarning, match="Nyquist"):
-        check_nyquist_adequacy(
-            grid=PolarGrid(n_radial=383, n_angular=15, R=_R), band_limit=1000.0
+        BesselZeroGrid(n_radial=383, n_angular=15, R=_R).check_nyquist_adequacy(
+            band_limit=1000.0
         )
 
 
 def test_check_nyquist_adequacy_rejects_band_limited_grids():
     """The Nyquist helper only handles the space-limited case."""
-    grid = PolarGrid(
+    grid = BesselZeroGrid(
         n_radial=383, n_angular=15, R=_R, limit_kind=LimitKind.BAND_LIMITED
     )
     with pytest.raises(NotImplementedError):
-        check_nyquist_adequacy(grid=grid, band_limit=30.0)
+        grid.check_nyquist_adequacy(band_limit=30.0)
 
 
 def _pixel_offsets(size: int) -> tuple[np.ndarray, np.ndarray]:
@@ -251,7 +251,7 @@ def test_sample_cartesian_reproduces_a_plane_function_at_the_grid_points():
     dx, dy = _pixel_offsets(image_size)
     image = dx + 2.0 * dy
 
-    grid = PolarGrid(
+    grid = BesselZeroGrid(
         n_radial=50, n_angular=15, R=40.0
     )  # R << image_size / 2: stays inside the image
     sampled = sample_cartesian(image=image, grid=grid)

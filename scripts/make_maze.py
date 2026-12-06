@@ -1,4 +1,4 @@
-r"""Generate a reproducible circular maze directly on a PolarGrid, for a test fixture.
+r"""Generate a reproducible circular maze directly on a BesselZeroGrid, a fixture.
 
 The maze is built in polar coordinates from the start: a central courtyard
 surrounded by ``rings`` concentric rings of cells, each ring split into angular
@@ -14,7 +14,7 @@ passage links the courtyard to the innermost ring. The same ``--seed`` gives
 bit-identical output on every operating system.
 
 The walls have a uniform physical thickness and are evaluated analytically at
-the grid's own sample points (``pypft.PolarGrid.r``/``.theta``): circular walls
+the grid's own sample points (``pypft.BesselZeroGrid.r``/``.theta``): circular walls
 between rings, radial walls between sectors, and a round outer wall with one
 entrance. Nothing is drawn on a Cartesian pixel grid first, so no
 Cartesian-to-polar resampling blurs the circular walls: this is an image that
@@ -24,14 +24,15 @@ angle and even the thinnest one is hit by at least one angular sample.
 
 The maze is sampled twice, once per kind of polar data:
 
-- ``sample_maze_on_grid`` evaluates it at the ``PolarGrid``'s own points, every
+- ``sample_maze_on_grid`` evaluates it at the ``BesselZeroGrid``'s own points, every
   spoke at its own radii ``grid.r``. This is the exact path: the samples feed
-  ``pypft.forward_pft`` directly, and they are the mainstream fixture.
+  ``pypft.BesselZeroPlan.kspace_from_image`` directly, and they are the mainstream
+  fixture.
 - ``sample_maze_uniform_polar`` evaluates it on a uniform polar grid with the
   same spokes: the same equally spaced radii on every spoke, in
   ``pypft.cartesian_to_polar``'s convention. This is what uniform polar data
   looks like, and it goes through ``pypft.resample_uniform_polar`` before
-  ``pypft.forward_pft``.
+  ``pypft.BesselZeroPlan.kspace_from_image``.
 
 A third helper, ``sample_maze_rings``, computes the maze's angular harmonics on
 each harmonic's own true rings, the input of the ring-consistent route
@@ -41,14 +42,14 @@ on the fly, so the exact path's ``maze_polar.tif`` stays the only maze fixture.
 Four files are written to ``--output-dir``, next to each other:
 
 - ``maze_polar.tif``: the fixture itself, the ``(n_radial, n_angular)`` polar
-  array on the ``PolarGrid`` (walls ``0``, everything else ``255``) as an
+  array on the ``BesselZeroGrid`` (walls ``0``, everything else ``255``) as an
   uncompressed 8-bit grayscale TIFF, ready to feed directly into
-  ``pypft.PolarSpatialAngularSignal``/``pypft.forward_pft``.
+  ``pypft.PolarSpatialAngularSignal``/``pypft.BesselZeroPlan.kspace_from_image``.
 - ``maze_uniform_polar.tif``: the same maze on the uniform polar grid with the
   same ``n_radial``, ``n_angular`` and radius ``R``, in the same format, to be
   resampled with ``pypft.resample_uniform_polar`` first.
-- ``maze_cartesian.png``: ``pypft.render_cartesian``'s display of the
-  ``PolarGrid`` signal, for visual reference.
+- ``maze_cartesian.png``: ``pypft.render_signal``'s display of the
+  ``BesselZeroGrid`` signal, for visual reference.
 - ``maze_source.png``: the same maze evaluated analytically on an ordinary
   square pixel grid, as an 8-bit grayscale PNG, for comparison against the
   rendering.
@@ -64,7 +65,7 @@ defaults:
 
     uv run python scripts/make_maze.py
 
-``pypft.check_adequacy`` runs on the requested grid and warns if ``n_radial``
+``BesselZeroGrid.check_adequacy`` runs on the requested grid and warns if ``n_radial``
 is too small for ``n_angular``. The default grid warns: the maze is a sharp,
 discontinuous display and regression image, not an accuracy reference, and its
 grid is fixed by the committed fixture.
@@ -103,13 +104,13 @@ DEFAULT_SEED = 0
 #: Wall thickness of the default maze, as a fraction of one ring's width.
 DEFAULT_WALL_THICKNESS = 0.25
 
-#: The default ``PolarGrid``'s radial sample count.
+#: The default ``BesselZeroGrid``'s radial sample count.
 DEFAULT_N_RADIAL = 576
 
-#: The default ``PolarGrid``'s angular sample count.
+#: The default ``BesselZeroGrid``'s angular sample count.
 DEFAULT_N_ANGULAR = 48
 
-#: The default ``PolarGrid``'s space limit ``R``.
+#: The default ``BesselZeroGrid``'s space limit ``R``.
 DEFAULT_RADIUS = 1.0
 
 #: Radius of the default maze's outer wall, as a fraction of ``R`` -- a 5% margin
@@ -498,20 +499,20 @@ def _to_uint8(values: np.ndarray) -> np.ndarray:
 def sample_maze_on_grid(
     maze: CircularMaze,
     *,
-    grid: pypft.PolarGrid,
+    grid: pypft.BesselZeroGrid,
     maze_fraction: float,
     wall_thickness: float,
 ) -> np.ndarray:
-    """Evaluate a maze at a ``PolarGrid``'s own sample points, as an 8-bit array.
+    """Evaluate a maze at a ``BesselZeroGrid``'s own sample points, as an 8-bit array.
 
     This is the exact path's sampling: every spoke at its own radii ``grid.r``,
-    so the result feeds ``pypft.forward_pft`` directly.
+    so the result feeds ``pypft.BesselZeroPlan.kspace_from_image`` directly.
 
     :param maze: The maze to sample.
     :type maze: CircularMaze
     :param grid: The grid to sample on; every sector count of ``maze`` must
         divide ``grid.n_angular``.
-    :type grid: pypft.PolarGrid
+    :type grid: pypft.BesselZeroGrid
     :param maze_fraction: Radius of the maze's outer wall, as a fraction of
         ``grid.R``, in ``(0, 1]``.
     :type maze_fraction: float
@@ -554,7 +555,7 @@ def sample_maze_uniform_polar(
     ``k * radius / n_radial``, ``k = 0 .. n_radial - 1``, the same on every
     spoke, and the spokes are centered and uniform, so the result is what
     uniform polar data of this maze looks like. It goes through
-    ``pypft.resample_uniform_polar`` before ``pypft.forward_pft``.
+    ``pypft.resample_uniform_polar`` before ``pypft.BesselZeroPlan.kspace_from_image``.
 
     :param maze: The maze to sample.
     :type maze: CircularMaze
@@ -603,7 +604,7 @@ def sample_maze_uniform_polar(
 def sample_maze_rings(
     maze: CircularMaze,
     *,
-    grid: pypft.PolarGrid,
+    grid: pypft.BesselZeroGrid,
     maze_fraction: float,
     wall_thickness: float,
     n_quadrature: int = DEFAULT_RING_QUADRATURE,
@@ -623,7 +624,7 @@ def sample_maze_rings(
     :type maze: CircularMaze
     :param grid: The grid whose harmonics and rings to sample; every sector count
         of ``maze`` must divide ``grid.n_angular``.
-    :type grid: pypft.PolarGrid
+    :type grid: pypft.BesselZeroGrid
     :param maze_fraction: Radius of the maze's outer wall, as a fraction of
         ``grid.R``, in ``(0, 1]``.
     :type maze_fraction: float
@@ -731,11 +732,11 @@ def make_maze(
     image_size: int,
     output_dir: Path,
 ) -> tuple[Path, Path, Path, Path]:
-    """Generate a maze on a ``PolarGrid`` and write all four files.
+    """Generate a maze on a ``BesselZeroGrid`` and write all four files.
 
     The uniform polar file uses the grid's own ``n_radial``, ``n_angular`` and
     ``R``, so both polar files hold the same number of samples. Runs
-    ``pypft.check_adequacy`` on the grid, which warns if ``n_radial`` is too
+    ``BesselZeroGrid.check_adequacy`` on the grid, which warns if ``n_radial`` is too
     small for ``n_angular``.
 
     :param rings: Rings of cells around the courtyard.
@@ -775,8 +776,8 @@ def make_maze(
     PathValidator.value_is_writable(value=output_dir)
 
     # The grid first, since it caps how many sectors a ring can have.
-    grid = pypft.PolarGrid(n_radial=n_radial, n_angular=n_angular, R=radius)
-    pypft.check_adequacy(grid=grid)
+    grid = pypft.BesselZeroGrid(n_radial=n_radial, n_angular=n_angular, R=radius)
+    grid.check_adequacy()
 
     # Carve the maze, then evaluate it on the polar grid, on a uniform polar grid
     # with the same sample counts, and on a pixel grid.
@@ -821,7 +822,7 @@ def make_maze(
     # metadata keeps the file independent of the installed matplotlib version.
     signal = pypft.PolarSpatialAngularSignal(values=polar.astype(np.float64), grid=grid)
     figure = Figure(figsize=(_FIGURE_SIZE, _FIGURE_SIZE))
-    pypft.render_cartesian(
+    pypft.render_signal(
         signal=signal, height=image_size, width=image_size, ax=figure.add_subplot()
     )
     figure.savefig(cartesian_path, metadata={"Software": None})
@@ -840,8 +841,10 @@ def main(argv: list[str] | None = None) -> None:
 
     """
     parser = argparse.ArgumentParser(
-        description="Generate a reproducible circular maze directly on a PolarGrid, "
-        "for a test fixture."
+        description=(
+            "Generate a reproducible circular maze directly on a BesselZeroGrid, "
+            "for a test fixture."
+        )
     )
     parser.add_argument(
         "--rings",
@@ -873,20 +876,20 @@ def main(argv: list[str] | None = None) -> None:
         "--n-radial",
         type=int,
         default=DEFAULT_N_RADIAL,
-        help=f"The PolarGrid's radial sample count (default: {DEFAULT_N_RADIAL}).",
+        help=f"The BesselZeroGrid's radial sample count (default: {DEFAULT_N_RADIAL}).",
     )
     parser.add_argument(
         "--n-angular",
         type=int,
         default=DEFAULT_N_ANGULAR,
-        help="The PolarGrid's angular sample count; rings have at most "
+        help="The BesselZeroGrid's angular sample count; rings have at most "
         f"n_angular // {SAMPLES_PER_SECTOR} sectors (default: {DEFAULT_N_ANGULAR}).",
     )
     parser.add_argument(
         "--radius",
         type=float,
         default=DEFAULT_RADIUS,
-        help=f"The PolarGrid's space limit R (default: {DEFAULT_RADIUS}).",
+        help=f"The BesselZeroGrid's space limit R (default: {DEFAULT_RADIUS}).",
     )
     parser.add_argument(
         "--maze-fraction",

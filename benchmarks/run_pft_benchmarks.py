@@ -5,7 +5,7 @@ Usage: ``uv run python benchmarks/run_pft_benchmarks.py``
 Writes a Markdown report to ``.local_files/benchmarks/results/`` (gitignored,
 since reports are generated local artifacts, not source) and prints the
 fastest ``PFTImplementation`` for the batched scenario -- the one that should
-be hardcoded as ``pypft.transform.DEFAULT_PFT_IMPLEMENTATION``.
+be hardcoded as ``pypft.bessel_zero.DEFAULT_PFT_IMPLEMENTATION``.
 """
 
 import json

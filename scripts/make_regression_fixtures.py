@@ -35,8 +35,10 @@ if str(REPO_ROOT) not in sys.path:
 
 from PIL import Image  # noqa: E402
 
-from pypft.grid import PolarGrid, resample_uniform_polar  # noqa: E402
-from pypft.transform import Direction, forward_pft  # noqa: E402
+from pypft.bessel_zero.grid import BesselZeroGrid  # noqa: E402
+from pypft.bessel_zero.plan import BesselZeroPlan  # noqa: E402
+from pypft.bessel_zero.resample import resample_uniform_polar  # noqa: E402
+from pypft.bessel_zero.transform import Direction  # noqa: E402
 from tests.fixtures import gaussian_F, gaussian_f  # noqa: E402
 from tests.oracles.bessel_zero_kernel import kernel_matrix  # noqa: E402
 
@@ -83,8 +85,8 @@ def forward_error_db(*, n_angular: int, n_radial: int) -> tuple[float, float]:
     :rtype: tuple[float, float]
 
     """
-    grid = PolarGrid(n_radial=n_radial, n_angular=n_angular, R=FORWARD_ERRORS_R)
-    computed = forward_pft(f=gaussian_f(grid.r.T), grid=grid)
+    grid = BesselZeroGrid(n_radial=n_radial, n_angular=n_angular, R=FORWARD_ERRORS_R)
+    computed = BesselZeroPlan(grid=grid).kspace_from_image(values=gaussian_f(grid.r.T))
     expected = gaussian_F(grid.rho.T)
     error_db = 20 * np.log10(np.abs(expected - computed) / np.max(np.abs(computed)))
     return float(np.mean(error_db)), float(np.max(error_db))
@@ -140,7 +142,7 @@ def compute_kernel_oracle() -> dict[str, Any]:
     :rtype: dict[str, Any]
 
     """
-    grid = PolarGrid(**KERNEL_ORACLE_GRID)
+    grid = BesselZeroGrid(**KERNEL_ORACLE_GRID)
     values = kernel_oracle_input()
     outputs = {}
     for direction in Direction:
@@ -178,8 +180,10 @@ def adequacy_relative_l2(*, n_angular: int, n_radial: int) -> float:
     :rtype: float
 
     """
-    grid = PolarGrid(n_radial=n_radial, n_angular=n_angular, R=ADEQUACY_R)
-    computed = forward_pft(f=np.exp(-(grid.r.T**2)) + 0j, grid=grid)
+    grid = BesselZeroGrid(n_radial=n_radial, n_angular=n_angular, R=ADEQUACY_R)
+    computed = BesselZeroPlan(grid=grid).kspace_from_image(
+        values=np.exp(-(grid.r.T**2)) + 0j
+    )
     exact = np.pi * np.exp(-(grid.rho.T**2) / 4)
     return float(np.linalg.norm(computed - exact) / np.linalg.norm(exact))
 
@@ -222,10 +226,10 @@ def compute_maze_uniform_difference() -> dict[str, Any]:
     """
     on_grid = np.asarray(Image.open(SAMPLES_DIRECTORY / MAZE_POLAR_FILENAME))
     uniform = np.asarray(Image.open(SAMPLES_DIRECTORY / MAZE_UNIFORM_POLAR_FILENAME))
-    grid = PolarGrid(**MAZE_GRID)
+    grid = BesselZeroGrid(**MAZE_GRID)
     resampled = resample_uniform_polar(values=uniform, grid=grid, radius=grid.R)
-    from_uniform = forward_pft(f=resampled + 0j, grid=grid)
-    from_grid = forward_pft(f=on_grid + 0j, grid=grid)
+    from_uniform = BesselZeroPlan(grid=grid).kspace_from_image(values=resampled + 0j)
+    from_grid = BesselZeroPlan(grid=grid).kspace_from_image(values=on_grid + 0j)
     difference = np.linalg.norm(from_uniform - from_grid) / np.linalg.norm(from_grid)
     return {
         "inputs": {

@@ -17,12 +17,18 @@ via ``run_pft_benchmarks.py``, which invokes this file directly with
 import numpy as np
 import pytest
 
-from pypft.grid import PolarGrid
-from pypft.transform import Direction, PFTImplementation, scaled_hankel
+from pypft.bessel_zero.grid import (
+    BesselZeroGrid,
+)
+from pypft.bessel_zero.transform import (
+    Direction,
+    PFTImplementation,
+    scaled_hankel,
+)
 
 #: A grid with enough harmonics to make the Python-level per-harmonic loop's
 #: own call overhead visible against a single batched ``matmul``.
-_GRID = PolarGrid(n_radial=128, n_angular=31, R=1.0)
+_GRID = BesselZeroGrid(n_radial=128, n_angular=31, R=1.0)
 
 BATCH_SIZE = 64
 

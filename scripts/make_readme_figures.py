@@ -9,7 +9,7 @@ Writes, by default into ``docs/_static/readme/``:
   The data is the MD-CNN excerpt ``pypft.samples`` downloads (Harvard
   Dataverse, doi:10.7910/DVN/CI3WB6, CC0 1.0).
 - ``maze_pipeline.png``: ``tests/samples/maze_polar.tif`` traced through the
-  four domains of ``pypft.forward_pft_traced``.
+  four domains of ``pypft.trace_kspace_from_image``.
 
 The README references the files by absolute URL on the ``main`` branch, so that
 they also render on PyPI. Run from the repository root, after downloading the
@@ -44,8 +44,8 @@ CARDIAC_SAMPLE = SAMPLE_DIRECTORY / "P01_slc1_phs1_lins196_cols416_cha4.mat"
 MAZE_SAMPLE = SAMPLE_DIRECTORY / "maze_polar.tif"
 
 # The grids notebooks 09 and 08 use for the same data
-CARDIAC_GRID = pypft.PolarGrid(n_radial=128, n_angular=98, R=208.0)
-MAZE_GRID = pypft.PolarGrid(n_radial=576, n_angular=48, R=1.0)
+CARDIAC_GRID = pypft.BesselZeroGrid(n_radial=128, n_angular=98, R=208.0)
+MAZE_GRID = pypft.BesselZeroGrid(n_radial=576, n_angular=48, R=1.0)
 
 DPI = 150
 RENDER_SIZE = 400
@@ -169,7 +169,7 @@ def draw_cardiac() -> Figure:
     signal = pypft.PolarSpatialAngularSignal(
         values=image**CARDIAC_GAMMA, grid=CARDIAC_GRID
     )
-    pypft.render_cartesian(
+    pypft.render_signal(
         signal=signal, height=RENDER_SIZE, width=RENDER_SIZE, ax=image_ax
     )
     for ax, title in zip(
@@ -193,7 +193,7 @@ def draw_maze() -> Figure:
     :rtype: Figure
     """
     values = plt.imread(fname=MAZE_SAMPLE).astype(np.float64)
-    trace = pypft.forward_pft_traced(f=values, grid=MAZE_GRID)
+    trace = pypft.trace_kspace_from_image(values=values, grid=MAZE_GRID)
 
     fig, axes = plt.subplots(nrows=1, ncols=len(DOMAINS), figsize=(14, 3.8))
     for ax, signal, (symbol, name) in zip(axes, trace.signals, DOMAINS):
@@ -210,7 +210,7 @@ def draw_maze() -> Figure:
             pypft.PolarDomain.FREQUENCY_ANGULAR,
         ):
             shown = type(signal)(values=magnitude, grid=MAZE_GRID)
-            pypft.render_cartesian(
+            pypft.render_signal(
                 signal=shown, height=RENDER_SIZE, width=RENDER_SIZE, ax=ax
             )
         else:

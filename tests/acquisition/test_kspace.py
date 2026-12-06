@@ -20,8 +20,13 @@ from pypft.acquisition import (
     RadialKSpace,
     radial_lines_to_polar,
 )
+from pypft.bessel_zero.grid import (
+    BesselZeroGrid,
+)
+from pypft.bessel_zero.resample import (
+    resample_uniform_polar_frequency,
+)
 from pypft.dft import harmonics
-from pypft.grid import PolarGrid, resample_uniform_polar_frequency
 from pypft.ring import inverse_pft_ring
 
 # ======================================================================================
@@ -299,7 +304,7 @@ def test_save_and_load_reject_invalid_paths(tmp_path: Path) -> None:
 # ======================================================================================
 
 #: A grid whose frequency samples all lie inside the acquisition's radius ``pi``.
-_GRID = PolarGrid(n_radial=40, n_angular=31, R=48.0)
+_GRID = BesselZeroGrid(n_radial=40, n_angular=31, R=48.0)
 
 
 def test_converted_kspace_feeds_the_ring_route() -> None:

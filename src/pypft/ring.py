@@ -1,10 +1,11 @@
 """The ring-consistent route: an accurate, approximately invertible alternative path.
 
-``pypft.forward_pft``/``pypft.inverse_pft`` (the exact path, and the default
-everywhere) are Baddour's square, exactly invertible discrete transform. Their angular
-DFT and inverse DFT each treat one radial index as a ring, which the transform's grid
-never has: every spoke of ``pypft.grid.PolarGrid`` sits at its own radii, and the
-transform identifies a spoke's angular sample index with a harmonic order (see
+``pypft.BesselZeroPlan.kspace_from_image``/``pypft.BesselZeroPlan.image_from_kspace``
+(the exact path, and the default everywhere) are Baddour's square, exactly invertible
+discrete transform. Their angular DFT and inverse DFT each treat one radial index as a
+ring, which the transform's grid never has: every spoke of
+``pypft.bessel_zero.grid.BesselZeroGrid`` sits at its own radii, and the transform
+identifies a spoke's angular sample index with a harmonic order (see
 ``DESIGN_NOTES.md``, "Grid: the spatial row index is a spoke, and the transform
 identifies it with a harmonic"). As an approximation of the continuous 2-D Fourier
 transform, that identification is the dominant error.
@@ -13,11 +14,11 @@ This module avoids it on both sides, without a new DHT or DFT kernel:
 
 - **True rings in.** ``sample_harmonics_cartesian``/``sample_harmonics_uniform_polar``
   compute harmonic ``n`` from samples on true rings at its own radii ``r_nk`` (row
-  ``i`` of ``PolarGrid.r`` for ``harmonics[i] == n``), by an angular quadrature around
-  each ring. The result is a spatial-harmonic array: it enters the domain chain one
-  step in, as a ``pypft.domains.PolarSpatialHarmonicSignal``'s values.
-- **The existing per-harmonic DHT.** ``pypft.transform.scaled_hankel`` turns it into
-  each harmonic's transform ``F_n`` at its own ``rho_nm``.
+  ``i`` of ``BesselZeroGrid.r`` for ``harmonics[i] == n``), by an angular quadrature
+  around each ring. The result is a spatial-harmonic array: it enters the domain chain
+  one step in, as a ``pypft.bessel_zero.domains.PolarSpatialHarmonicSignal``'s values.
+- **The existing per-harmonic DHT.** ``pypft.bessel_zero.transform.scaled_hankel`` turns
+  it into each harmonic's transform ``F_n`` at its own ``rho_nm``.
 - **Each spoke's own radii out.** ``evaluate_frequency`` evaluates every ``F_n`` off
   its own grid, at every output spoke's ``rho_qm``, through the DHT's Fourier-Bessel
   expansion, and sums the harmonics on each spoke.
@@ -47,21 +48,20 @@ from scipy.interpolate import CubicSpline
 from scipy.special import jv
 
 from pypft.axes import DEFAULT_BATCH_AXIS, PolarAxis
-from pypft.dft import harmonics as _angular_harmonics
-from pypft.dht._cached import CachedBesselDHT
-from pypft.grid import (
+from pypft.bessel_zero.grid import (
+    BesselZeroGrid,
     LimitKind,
-    PolarGrid,
-    _type_is_polar_grid,
-    _uniform_polar_radii,
-    _validate_uniform_polar,
+    _type_is_bessel_zero_grid,
 )
-from pypft.transform import (
+from pypft.bessel_zero.resample import _uniform_polar_radii, _validate_uniform_polar
+from pypft.bessel_zero.transform import (
     Direction,
     _validate_batch_axis,
     _validate_pft_input,
     scaled_hankel,
 )
+from pypft.dft import harmonics as _angular_harmonics
+from pypft.dht._cached import CachedBesselDHT
 from pypft.utils.validators import IntValidator, NumpyValidator
 
 #: The ranks ``sample_harmonics_cartesian`` accepts: a single ``(height, width)``
@@ -76,11 +76,11 @@ _TURN = 2.0 * np.pi
 # ======================================================================================
 
 
-def _require_space_limited(grid: PolarGrid, caller: str) -> None:
+def _require_space_limited(grid: BesselZeroGrid, caller: str) -> None:
     """Reject a grid whose ``limit_kind`` this module does not support.
 
     :param grid: The grid to check.
-    :type grid: pypft.grid.PolarGrid
+    :type grid: pypft.bessel_zero.grid.BesselZeroGrid
     :param caller: The public function's name, for the error message.
     :type caller: str
     :raises NotImplementedError: If ``grid.limit_kind`` is not
@@ -93,7 +93,7 @@ def _require_space_limited(grid: PolarGrid, caller: str) -> None:
         )
 
 
-def _orders(grid: PolarGrid) -> list[tuple[int, np.ndarray]]:
+def _orders(grid: BesselZeroGrid) -> list[tuple[int, np.ndarray]]:
     """Group ``grid``'s harmonics by Bessel order.
 
     Harmonics ``n`` and ``-n`` share the order ``|n|``, hence the same rings, the
@@ -101,7 +101,7 @@ def _orders(grid: PolarGrid) -> list[tuple[int, np.ndarray]]:
     below runs once per group rather than once per harmonic.
 
     :param grid: The grid whose harmonics to group.
-    :type grid: pypft.grid.PolarGrid
+    :type grid: pypft.bessel_zero.grid.BesselZeroGrid
     :returns: Every distinct order ``|n|``, ascending, with the angular indices of
         the harmonics of that order.
     :rtype: list[tuple[int, np.ndarray]]
@@ -173,7 +173,7 @@ def _off_grid_kernel(
     :param output: ``Direction.FORWARD`` for frequency-domain output points (the
         values are frequency harmonics), ``Direction.INVERSE`` for space-domain ones
         (the values are spatial harmonics).
-    :type output: pypft.transform.Direction
+    :type output: pypft.bessel_zero.transform.Direction
     :returns: The ``(size, size)`` matrix from ``g`` to the function at the output
         points.
     :rtype: np.ndarray
@@ -187,7 +187,7 @@ def _off_grid_kernel(
 
 
 def _evaluate_on_spokes(
-    values: np.ndarray, grid: PolarGrid, *, output: Direction
+    values: np.ndarray, grid: BesselZeroGrid, *, output: Direction
 ) -> np.ndarray:
     """Evaluate per-harmonic values at every spoke's own radii, then sum per spoke.
 
@@ -205,11 +205,11 @@ def _evaluate_on_spokes(
     :param values: Per-harmonic values, ``(radial, angular[, batch])``.
     :type values: np.ndarray
     :param grid: The grid whose harmonics, orders and spokes drive the evaluation.
-    :type grid: pypft.grid.PolarGrid
+    :type grid: pypft.bessel_zero.grid.BesselZeroGrid
     :param output: ``Direction.FORWARD`` to evaluate frequency harmonics at the
         frequency spokes' radii, ``Direction.INVERSE`` for spatial harmonics at the
         spatial spokes' radii.
-    :type output: pypft.transform.Direction
+    :type output: pypft.bessel_zero.transform.Direction
     :returns: The values at every spoke's own radii, on the same layout.
     :rtype: np.ndarray
 
@@ -271,15 +271,15 @@ def _evaluate_on_spokes(
 # ======================================================================================
 
 
-def _default_n_quadrature(grid: PolarGrid) -> int:
+def _default_n_quadrature(grid: BesselZeroGrid) -> int:
     """Choose the angular quadrature size for sampling a Cartesian image.
 
     One sample per pixel of arc on the outermost ring (``2 * pi * R``, with ``R`` in
-    pixels, as ``pypft.grid.sample_cartesian`` reads it), and never fewer than the
-    grid's own spokes.
+    pixels, as ``pypft.bessel_zero.resample.sample_cartesian`` reads it), and never
+    fewer than the grid's own spokes.
 
     :param grid: The grid to sample on.
-    :type grid: pypft.grid.PolarGrid
+    :type grid: pypft.bessel_zero.grid.BesselZeroGrid
     :returns: The number of angles sampled around every ring.
     :rtype: int
 
@@ -309,20 +309,20 @@ def _remap_rings(plane: np.ndarray, map_x: np.ndarray, map_y: np.ndarray) -> np.
 
 
 def sample_harmonics_cartesian(
-    image: np.ndarray, grid: PolarGrid, *, n_quadrature: int | None = None
+    image: np.ndarray, grid: BesselZeroGrid, *, n_quadrature: int | None = None
 ) -> np.ndarray:
     """Compute every harmonic of a Cartesian image on its own true rings.
 
     Harmonic ``n = grid.harmonics[i]`` is sampled on rings at its own radii
     ``r_nk`` (row ``i`` of ``grid.r``): the image is evaluated at ``n_quadrature``
     equally spaced angles around each ring, bilinearly, in
-    ``pypft.grid.sample_cartesian``'s own convention (center at
+    ``pypft.bessel_zero.resample.sample_cartesian``'s own convention (center at
     ``(width / 2, height / 2)``, radii in pixels, angles measured on image
     coordinates with no ``y``-flip), and
     the angular quadrature gives each harmonic's coefficient on
     ``pypft.dft.angular_dft``'s scale. The result is the ring-consistent counterpart
     of ``angular_dft(sample_cartesian(image, grid).T)``: a spatial-harmonic array,
-    the values of a ``pypft.domains.PolarSpatialHarmonicSignal``.
+    the values of a ``pypft.bessel_zero.domains.PolarSpatialHarmonicSignal``.
 
     An image offers any number of angles, so the quadrature is not limited to the
     grid's spokes; more angles reduce the aliasing of harmonics beyond
@@ -332,7 +332,7 @@ def sample_harmonics_cartesian(
         ``(height, width, batch)``.
     :type image: np.ndarray
     :param grid: The space-limited grid whose harmonics and rings to sample.
-    :type grid: pypft.grid.PolarGrid
+    :type grid: pypft.bessel_zero.grid.BesselZeroGrid
     :param n_quadrature: The number of angles sampled around every ring; by
         default one per pixel of arc on the outermost ring, ``ceil(2 * pi *
         grid.R)``, and at least ``grid.n_angular``.
@@ -350,7 +350,7 @@ def sample_harmonics_cartesian(
     NumpyValidator.type_is_ndarray(value=image)
     NumpyValidator.value_has_ndim_in(value=image, ndims=_CARTESIAN_NDIMS)
     NumpyValidator.value_is_finite(value=image)
-    _type_is_polar_grid(value=grid)
+    _type_is_bessel_zero_grid(value=grid)
     _require_space_limited(grid=grid, caller="sample_harmonics_cartesian")
     if n_quadrature is None:
         n_quadrature = _default_n_quadrature(grid=grid)
@@ -387,19 +387,20 @@ def sample_harmonics_cartesian(
 
 
 def sample_harmonics_uniform_polar(
-    values: np.ndarray, grid: PolarGrid, *, radius: float
+    values: np.ndarray, grid: BesselZeroGrid, *, radius: float
 ) -> np.ndarray:
     """Compute every harmonic of uniform polar data on its own true rings.
 
-    ``values`` is uniform polar data in ``pypft.grid.resample_uniform_polar``'s exact
-    convention: radial sample ``k`` of ``n`` at ``k * radius / n`` on every spoke,
-    and uniform spokes on a centered angular axis. Equal radii on every spoke make
-    each radial index a true ring already, so only the radius has to be
-    interpolated: every spoke is interpolated along the radius with a cubic spline
-    onto each harmonic's own radii ``r_nk`` (row ``i`` of ``grid.r`` for
-    ``grid.harmonics[i] == n``), and the angular quadrature over the data's own
-    spokes gives each harmonic's coefficient on ``pypft.dft.angular_dft``'s scale.
-    No angle is interpolated, and no sample is needed beyond the data's own spokes.
+    ``values`` is uniform polar data in
+    ``pypft.bessel_zero.resample.resample_uniform_polar``'s exact convention: radial
+    sample ``k`` of ``n`` at ``k * radius / n`` on every spoke, and uniform spokes on a
+    centered angular axis. Equal radii on every spoke make each radial index a true ring
+    already, so only the radius has to be interpolated: every spoke is interpolated
+    along the radius with a cubic spline onto each harmonic's own radii ``r_nk`` (row
+    ``i`` of ``grid.r`` for ``grid.harmonics[i] == n``), and the angular quadrature over
+    the data's own spokes gives each harmonic's coefficient on
+    ``pypft.dft.angular_dft``'s scale. No angle is interpolated, and no sample is needed
+    beyond the data's own spokes.
 
     The data's spokes are the quadrature, so a harmonic outside their own centered
     range aliases onto one inside it; fewer spokes than ``grid.n_angular`` warn.
@@ -409,7 +410,7 @@ def sample_harmonics_uniform_polar(
         samples and a centered angular axis.
     :type values: np.ndarray
     :param grid: The space-limited grid whose harmonics and rings to sample.
-    :type grid: pypft.grid.PolarGrid
+    :type grid: pypft.bessel_zero.grid.BesselZeroGrid
     :param radius: The radius the uniform samples cover, in the same unit as
         ``grid.R``.
     :type radius: float
@@ -420,7 +421,8 @@ def sample_harmonics_uniform_polar(
     :raises ValueError: If ``values`` is neither a single sample nor a batch, has fewer
         than two radial samples, no spokes, or a non-finite element, or ``radius``
         is not strictly positive.
-    :raises pypft.grid.RadiusCoverageError: If ``grid.R`` exceeds ``radius``.
+    :raises pypft.bessel_zero.resample.RadiusCoverageError: If ``grid.R`` exceeds
+        ``radius``.
     :raises NotImplementedError: If ``grid.limit_kind`` is not
         ``LimitKind.SPACE_LIMITED``.
 
@@ -436,7 +438,7 @@ def sample_harmonics_uniform_polar(
 
 def _sample_harmonics_uniform_polar(
     values: np.ndarray,
-    grid: PolarGrid,
+    grid: BesselZeroGrid,
     *,
     radius: float,
     direction: Direction,
@@ -454,12 +456,12 @@ def _sample_harmonics_uniform_polar(
     :param values: The uniform polar array.
     :type values: np.ndarray
     :param grid: The grid whose harmonics and rings to sample.
-    :type grid: pypft.grid.PolarGrid
+    :type grid: pypft.bessel_zero.grid.BesselZeroGrid
     :param radius: The radius the uniform samples cover.
     :type radius: float
     :param direction: The direction the sampled harmonics are transformed in next,
         which names the domain ``values`` is in.
-    :type direction: pypft.transform.Direction
+    :type direction: pypft.bessel_zero.transform.Direction
     :param caller: The public function's name, for the error messages.
     :type caller: str
     :returns: The spatial-harmonic (forward) or frequency-harmonic (inverse) array.
@@ -467,7 +469,7 @@ def _sample_harmonics_uniform_polar(
 
     """
     # The grid's radii are read before the shared validation, so its type comes first.
-    _type_is_polar_grid(value=grid)
+    _type_is_bessel_zero_grid(value=grid)
     if direction is Direction.FORWARD:
         radii, extent, extent_name = grid.r, grid.R, "grid.R"
     else:
@@ -503,7 +505,7 @@ def _sample_harmonics_uniform_polar(
     return result
 
 
-def _harmonics_from_spokes(values: np.ndarray, grid: PolarGrid) -> np.ndarray:
+def _harmonics_from_spokes(values: np.ndarray, grid: BesselZeroGrid) -> np.ndarray:
     """Compute every harmonic of frequency-domain grid samples on true rings.
 
     The mirror image of ``sample_harmonics_uniform_polar``, for samples on the
@@ -525,7 +527,7 @@ def _harmonics_from_spokes(values: np.ndarray, grid: PolarGrid) -> np.ndarray:
         batch])``.
     :type values: np.ndarray
     :param grid: The grid the samples are on.
-    :type grid: pypft.grid.PolarGrid
+    :type grid: pypft.bessel_zero.grid.BesselZeroGrid
     :returns: The frequency-harmonic array, on the same layout.
     :rtype: np.ndarray
 
@@ -566,18 +568,18 @@ def _harmonics_from_spokes(values: np.ndarray, grid: PolarGrid) -> np.ndarray:
 
 
 def evaluate_frequency(
-    harmonics: np.ndarray, grid: PolarGrid, *, batch_axis: int = DEFAULT_BATCH_AXIS
+    harmonics: np.ndarray, grid: BesselZeroGrid, *, batch_axis: int = DEFAULT_BATCH_AXIS
 ) -> np.ndarray:
     """Evaluate frequency-harmonic values at every spoke's own radii.
 
     Column ``i`` of ``harmonics`` is harmonic ``n = grid.harmonics[i]``'s transform
     ``F_n`` at its own ``rho_nm`` (row ``i`` of ``grid.rho``), as
-    ``pypft.transform.scaled_hankel`` or a
-    ``pypft.domains.PolarFrequencyHarmonicSignal`` holds it. Every ``F_n`` is
-    evaluated off its own points, at every spoke's ``rho_qm``, through the
-    order-``|n|`` DHT's Fourier-Bessel expansion; then spoke ``q`` is
-    ``(1 / n_angular) sum_n F_n(rho_qm) e^{i n psi_q}``, the inverse angular DFT at
-    its own radii. The output is on ``pypft.forward_pft``'s frequency grid
+    ``pypft.bessel_zero.transform.scaled_hankel`` or a
+    ``pypft.bessel_zero.domains.PolarFrequencyHarmonicSignal`` holds it. Every ``F_n``
+    is evaluated off its own points, at every spoke's ``rho_qm``, through the
+    order-``|n|`` DHT's Fourier-Bessel expansion; then spoke ``q`` is ``(1 / n_angular)
+    sum_n F_n(rho_qm) e^{i n psi_q}``, the inverse angular DFT at its own radii. The
+    output is on ``pypft.BesselZeroPlan.kspace_from_image``'s frequency grid
     (``grid.rho.T``, ``grid.psi``), without the spoke-to-harmonic identification of
     ``pypft.dft.inverse_angular_dft``.
 
@@ -588,7 +590,7 @@ def evaluate_frequency(
         ``(n_radial, n_angular, batch)``.
     :type harmonics: np.ndarray
     :param grid: The space-limited grid the values are on.
-    :type grid: pypft.grid.PolarGrid
+    :type grid: pypft.bessel_zero.grid.BesselZeroGrid
     :param batch_axis: The axis of ``harmonics`` holding the batch dimension; PyPFT's
         own layout always places it last, so the only accepted value is
         ``pypft.axes.DEFAULT_BATCH_AXIS``.
@@ -609,24 +611,25 @@ def evaluate_frequency(
 
 
 def evaluate_space(
-    harmonics: np.ndarray, grid: PolarGrid, *, batch_axis: int = DEFAULT_BATCH_AXIS
+    harmonics: np.ndarray, grid: BesselZeroGrid, *, batch_axis: int = DEFAULT_BATCH_AXIS
 ) -> np.ndarray:
     """Evaluate spatial-harmonic values at every spoke's own radii.
 
     The space-side mirror of ``evaluate_frequency``: column ``i`` of ``harmonics``
     is harmonic ``n = grid.harmonics[i]`` at its own ``r_nk`` (row ``i`` of
     ``grid.r``), as ``sample_harmonics_cartesian`` returns it or a
-    ``pypft.domains.PolarSpatialHarmonicSignal`` holds it. Each harmonic is evaluated
-    at every spoke's ``r_pk`` through the inverse DHT's Fourier-Bessel series,
+    ``pypft.bessel_zero.domains.PolarSpatialHarmonicSignal`` holds it. Each harmonic is
+    evaluated at every spoke's ``r_pk`` through the inverse DHT's Fourier-Bessel series,
     ``f_n(r) = (2 / R**2) sum_m F_n(rho_nm) J_|n|(r rho_nm) / J_{|n|+1}(j_|n|m)**2``,
     and spoke ``p`` is the inverse angular DFT at its own radii. The output is on
-    ``pypft.inverse_pft``'s spatial grid (``grid.r.T``, ``grid.theta``).
+    ``pypft.BesselZeroPlan.image_from_kspace``'s spatial grid (``grid.r.T``,
+    ``grid.theta``).
 
     :param harmonics: Spatial-harmonic values, ``(n_radial, n_angular)`` or a batch
         ``(n_radial, n_angular, batch)``.
     :type harmonics: np.ndarray
     :param grid: The space-limited grid the values are on.
-    :type grid: pypft.grid.PolarGrid
+    :type grid: pypft.bessel_zero.grid.BesselZeroGrid
     :param batch_axis: The axis of ``harmonics`` holding the batch dimension; PyPFT's
         own layout always places it last, so the only accepted value is
         ``pypft.axes.DEFAULT_BATCH_AXIS``.
@@ -652,22 +655,22 @@ def evaluate_space(
 
 
 def forward_pft_ring(
-    values: np.ndarray, grid: PolarGrid, *, radius: float | None = None
+    values: np.ndarray, grid: BesselZeroGrid, *, radius: float | None = None
 ) -> np.ndarray:
     """Compute the forward PFT by the ring-consistent route.
 
     ``sample_harmonics_cartesian`` (``radius`` omitted: ``values`` is a Cartesian
     image) or ``sample_harmonics_uniform_polar`` (``radius`` given: ``values`` is
     uniform polar data covering it), then the forward
-    ``pypft.transform.scaled_hankel``, then ``evaluate_frequency``. The result is on
-    ``pypft.forward_pft``'s own frequency grid (``grid.rho.T``, ``grid.psi``), and
-    approximates the continuous 2-D Fourier transform there without the
-    spoke-to-harmonic identification error of the exact path. It is not exactly
-    invertible; ``inverse_pft_ring`` is an approximate inverse.
+    ``pypft.bessel_zero.transform.scaled_hankel``, then ``evaluate_frequency``. The
+    result is on ``pypft.BesselZeroPlan.kspace_from_image``'s own frequency grid
+    (``grid.rho.T``, ``grid.psi``), and approximates the continuous 2-D Fourier
+    transform there without the spoke-to-harmonic identification error of the exact
+    path. It is not exactly invertible; ``inverse_pft_ring`` is an approximate inverse.
 
     For control over the input stage (e.g. ``sample_harmonics_cartesian``'s
     ``n_quadrature``), call a sampler directly, step its result along the domain
-    chain with ``pypft.domains.PolarSpatialHarmonicSignal``'s
+    chain with ``pypft.bessel_zero.domains.PolarSpatialHarmonicSignal``'s
     ``to_frequency_harmonic``, and pass that signal's values to
     ``evaluate_frequency``.
 
@@ -676,7 +679,7 @@ def forward_pft_ring(
         two samplers.
     :type values: np.ndarray
     :param grid: The space-limited grid to transform on.
-    :type grid: pypft.grid.PolarGrid
+    :type grid: pypft.bessel_zero.grid.BesselZeroGrid
     :param radius: The radius uniform polar ``values`` cover, in the same unit as
         ``grid.R``; omitted for a Cartesian image.
     :type radius: float | None
@@ -685,8 +688,8 @@ def forward_pft_ring(
     :rtype: np.ndarray
     :raises TypeError: If any argument has the wrong type.
     :raises ValueError: If any argument has an invalid value.
-    :raises pypft.grid.RadiusCoverageError: If ``radius`` is given and ``grid.R``
-        exceeds it.
+    :raises pypft.bessel_zero.resample.RadiusCoverageError: If ``radius`` is given and
+        ``grid.R`` exceeds it.
     :raises NotImplementedError: If ``grid.limit_kind`` is not
         ``LimitKind.SPACE_LIMITED``.
 
@@ -713,7 +716,7 @@ def forward_pft_ring(
 
 def inverse_pft_ring(
     F: np.ndarray,
-    grid: PolarGrid,
+    grid: BesselZeroGrid,
     *,
     radius: float | None = None,
     batch_axis: int = DEFAULT_BATCH_AXIS,
@@ -721,36 +724,35 @@ def inverse_pft_ring(
     """Compute the inverse PFT by the ring-consistent route: an approximation.
 
     The mirror image of ``forward_pft_ring``. With ``radius`` omitted, ``F`` holds
-    samples on ``pypft.inverse_pft``'s own frequency grid (``grid.rho.T``,
-    ``grid.psi``): every frequency spoke is interpolated along the radius onto each
-    harmonic's own true rings ``rho_nm`` (a cubic spline per spoke), the angular
-    quadrature over the spokes gives each harmonic, the inverse
-    ``pypft.transform.scaled_hankel`` transforms it, and ``evaluate_space`` evaluates
-    the result at every spatial spoke's own ``r_pk``.
+    samples on ``pypft.BesselZeroPlan.image_from_kspace``'s own frequency grid
+    (``grid.rho.T``, ``grid.psi``): every frequency spoke is interpolated along the
+    radius onto each harmonic's own true rings ``rho_nm`` (a cubic spline per spoke),
+    the angular quadrature over the spokes gives each harmonic, the inverse
+    ``pypft.bessel_zero.transform.scaled_hankel`` transforms it, and ``evaluate_space``
+    evaluates the result at every spatial spoke's own ``r_pk``.
 
     With ``radius`` given, ``F`` is uniform polar frequency data instead, in
-    ``pypft.grid.resample_uniform_polar_frequency``'s convention: radial sample ``k``
-    of ``n`` at frequency ``k * radius / n`` on every spoke, with any number of
-    uniform, centered spokes, such as radially acquired k-space
-    (``pypft.acquisition.RadialKSpace``). Equal radii on every spoke make each
-    radial index a true ring already, so the input stage interpolates along the
-    radius onto every ``rho_nm`` and takes the quadrature over the data's own spokes,
-    the frequency-domain mirror of ``sample_harmonics_uniform_polar``. Uniform data
-    starts at frequency ``0``, so nothing is extrapolated inside the central gap
-    below.
+    ``pypft.bessel_zero.resample.resample_uniform_polar_frequency``'s convention: radial
+    sample ``k`` of ``n`` at frequency ``k * radius / n`` on every spoke, with any
+    number of uniform, centered spokes, such as radially acquired k-space
+    (``pypft.acquisition.RadialKSpace``). Equal radii on every spoke make each radial
+    index a true ring already, so the input stage interpolates along the radius onto
+    every ``rho_nm`` and takes the quadrature over the data's own spokes, the
+    frequency-domain mirror of ``sample_harmonics_uniform_polar``. Uniform data starts
+    at frequency ``0``, so nothing is extrapolated inside the central gap below.
 
     This is **not** an exact inverse of ``forward_pft_ring``: neither direction is a
     square matrix on one array, and the input stage interpolates. The result
     approximates the continuous inverse transform at ``(r_pk, theta_p)``, and a round
-    trip returns the input only approximately; use ``pypft.inverse_pft`` for an exact
-    inverse. From grid samples, its accuracy is limited by the frequency grid's
-    central gap: spoke ``q`` has no sample below ``rho_q1 = j_|q|1 / R``, so the
-    input stage extrapolates there, which is accurate only when ``R`` is large
-    relative to the object and ``n_angular`` small (a round trip within ``1.4e-4``
-    relative L2 at ``n_radial=382, n_angular=15, R=40``), and fails when the gap
-    holds much of the transform (``1.6`` at ``n_radial=200, n_angular=63, R=10``).
-    ``DESIGN_NOTES.md``, "PFT: the exact path and the ring-consistent route," has the
-    measurements, including uniform frequency input.
+    trip returns the input only approximately; use
+    ``pypft.BesselZeroPlan.image_from_kspace`` for an exact inverse. From grid samples,
+    its accuracy is limited by the frequency grid's central gap: spoke ``q`` has no
+    sample below ``rho_q1 = j_|q|1 / R``, so the input stage extrapolates there, which
+    is accurate only when ``R`` is large relative to the object and ``n_angular`` small
+    (a round trip within ``1.4e-4`` relative L2 at ``n_radial=382, n_angular=15,
+    R=40``), and fails when the gap holds much of the transform (``1.6`` at
+    ``n_radial=200, n_angular=63, R=10``). ``DESIGN_NOTES.md``, "PFT: the exact path and
+    the ring-consistent route," has the measurements, including uniform frequency input.
 
     :param F: Frequency-domain samples on ``grid``, ``(n_radial, n_angular)`` or a
         batch ``(n_radial, n_angular, batch)``, when ``radius`` is omitted; else a
@@ -758,7 +760,7 @@ def inverse_pft_ring(
         two radial samples.
     :type F: np.ndarray
     :param grid: The space-limited grid to transform on.
-    :type grid: pypft.grid.PolarGrid
+    :type grid: pypft.bessel_zero.grid.BesselZeroGrid
     :param radius: The frequency radius uniform polar ``F`` covers, in radians per
         unit of ``grid.R``; omitted for samples on ``grid``.
     :type radius: float | None
@@ -773,8 +775,8 @@ def inverse_pft_ring(
     :raises ValueError: If ``F`` is neither a single sample nor a batch, has a
         non-finite element, its shape does not match ``grid`` (``radius`` omitted),
         or ``batch_axis`` does not name the batch axis.
-    :raises pypft.grid.RadiusCoverageError: If ``radius`` is given and the largest
-        ``grid.rho`` exceeds it.
+    :raises pypft.bessel_zero.resample.RadiusCoverageError: If ``radius`` is given and
+        the largest ``grid.rho`` exceeds it.
     :raises NotImplementedError: If ``grid.limit_kind`` is not
         ``LimitKind.SPACE_LIMITED``.
 

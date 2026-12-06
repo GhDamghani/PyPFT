@@ -1,6 +1,6 @@
 """The explicit, brute-force ``O(N**4)`` polar Fourier transform (PFT) kernel.
 
-``forward_pft``/``inverse_pft`` (``pypft.transform``) compute the PFT as a
+``kspace_from_image``/``image_from_kspace`` (``pypft.bessel_zero.transform``) compute the PFT as a
 composition of three fast, separate steps -- an angular DFT/IDFT
 (``pypft.dft``) around a per-harmonic discrete Hankel transform
 (``pypft.dht``). Yao & Baddour (PeerJ CS Part II, Eqs. 1-3) instead define
@@ -12,11 +12,11 @@ every flattened input sample to every flattened output sample:
 
 with ``E^{-}``/``E^{+}`` themselves a sum over harmonic order ``n`` of a
 radial factor (the DHT kernel ``Y^{|n|N}``, scaled exactly as
-``pypft.transform.scaled_hankel`` scales it) and an angular phase factor.
+``pypft.bessel_zero.scaled_hankel`` scales it) and an angular phase factor.
 Building this ``(n_radial*n_angular, n_radial*n_angular)`` matrix costs
 ``O(n_angular * n_radial**2)`` to assemble and touches every one of its
 ``O((n_radial*n_angular)**2)`` entries -- quartic in a single grid
-dimension -- which is exactly why ``forward_pft``/``inverse_pft`` never
+dimension -- which is exactly why ``kspace_from_image``/``image_from_kspace`` never
 build it: it is a from-scratch, independent oracle for testing that
 composition against, and lives with the tests rather than in the package.
 
@@ -26,17 +26,22 @@ strategies: there is exactly one way to build this matrix.
 
 import numpy as np
 
+from pypft.bessel_zero.grid import (
+    BesselZeroGrid,
+    _type_is_bessel_zero_grid,
+)
+from pypft.bessel_zero.transform import (
+    Direction,
+)
 from pypft.dft import harmonics
 from pypft.dht._naive import NaiveDHT
-from pypft.grid import PolarGrid, _type_is_polar_grid
-from pypft.transform import Direction
 from pypft.utils.validators import EnumValidator
 
 
 def _harmonic_sign(n: int) -> float:
     """Compute the sign relating a negative harmonic's kernel to its positive twin.
 
-    Duplicated from ``pypft.transform`` rather than imported: this module's
+    Duplicated from ``pypft.bessel_zero.transform`` rather than imported: this module's
     whole purpose is to be an *independent* check of that module's
     composition, so re-using its internals here would silently hide a bug
     common to both.
@@ -50,7 +55,7 @@ def _harmonic_sign(n: int) -> float:
     return (-1.0) ** abs(n) if n < 0 else 1.0
 
 
-def kernel_matrix(grid: PolarGrid, *, direction: Direction) -> np.ndarray:
+def kernel_matrix(grid: BesselZeroGrid, *, direction: Direction) -> np.ndarray:
     """Build the explicit ``E^{-}``/``E^{+}`` operator matrix (Eqs. 1-3).
 
     For every harmonic order ``n`` in ``grid.harmonics``, ``NaiveDHT`` builds
@@ -59,23 +64,23 @@ def kernel_matrix(grid: PolarGrid, *, direction: Direction) -> np.ndarray:
     under test), which is combined with an ``(n_angular, n_angular)``
     angular phase factor via a Kronecker product -- the direct matrix form
     of "one Hankel transform per harmonic, wrapped by an angular DFT/IDFT"
-    that ``forward_pft``/``inverse_pft`` instead compute step by step.
+    that ``kspace_from_image``/``image_from_kspace`` instead compute step by step.
 
     :param grid: The sampling grid the transform is defined on.
-    :type grid: pypft.grid.PolarGrid
+    :type grid: pypft.bessel_zero.BesselZeroGrid
     :param direction: Whether to build the forward (``E^{-}``) or inverse
         (``E^{+}``) operator.
-    :type direction: pypft.transform.Direction
+    :type direction: pypft.bessel_zero.Direction
     :returns: The ``(n_radial*n_angular, n_radial*n_angular)`` operator
         matrix. Applying it to a raveled, ``(n_radial, n_angular)``-shaped
-        input and reshaping the result back reproduces ``forward_pft``/
-        ``inverse_pft`` exactly, up to floating-point noise.
+        input and reshaping the result back reproduces ``kspace_from_image``/
+        ``image_from_kspace`` exactly, up to floating-point noise.
     :rtype: np.ndarray
     :raises TypeError: If any argument has the wrong type.
     :raises ValueError: If ``direction`` is not a ``Direction`` member.
 
     """
-    _type_is_polar_grid(value=grid)
+    _type_is_bessel_zero_grid(value=grid)
     EnumValidator.type_is_enum(value=direction)
     EnumValidator.value_is_enum_member(value=direction, enum_class=Direction)
 

@@ -1,16 +1,10 @@
-"""The full polar Fourier transform (PFT) / inverse PFT (IPFT) pipeline.
+"""The per-harmonic scaled Hankel transform of the Bessel-zero method.
 
-``forward_pft``/``inverse_pft`` chain the angular DFT/IDFT (``pypft.dft``)
-with a per-harmonic, ``R``-scaled discrete Hankel transform (``pypft.dht``),
-exactly as ``README.md``'s own diagram: forward goes ``f(r, theta)
---DFT_theta--> f_n(r) --H_n--> F_n(rho) --IDFT_phi--> F(rho, phi)``, and
-inverse retraces the same three steps in the opposite direction. This ports
-Yao & Baddour's own verified MATLAB appendix (PeerJ CS Part II, Appendix
-A-5/A-6) onto ``pypft.dft``'s and ``pypft.dht``'s existing, separately
-verified public entry points -- no new numerical kernel is introduced here.
-
-Two facts from the appendix carry over unchanged (see ``scaled_hankel``'s own
-docstring for the derivation):
+``scaled_hankel`` is the radial step of ``pypft.bessel_zero.plan.BesselZeroPlan``:
+one ``R``-scaled discrete Hankel transform (``pypft.dht``) per angular harmonic,
+ported from Yao & Baddour's own verified MATLAB appendix (PeerJ CS Part II, Appendix
+A-5/A-6). Two facts from the appendix carry over unchanged (see ``scaled_hankel``'s
+own docstring for the derivation):
 
 - A negative harmonic order ``n`` never needs its own Hankel-transform
   kernel: ``Y^{(-n)N} = (-1)^n Y^{nN}`` exactly, so ``scaled_hankel`` always
@@ -20,36 +14,9 @@ docstring for the derivation):
   ``i**n / (2*pi)`` on top of ``inverse_hankel_transform``'s own
   ``j_nN/R**2``.
 
-``forward_pft``/``inverse_pft`` follow PyPFT's own ``(radial, angular[,
-batch])`` array layout (``pypft.axes.PolarAxis``), matching
-``pypft.geometry.cartesian_to_polar``'s convention -- **not**
-``pypft.grid.PolarGrid.r``'s/``pypft.grid.sample_cartesian``'s own
-``(angular, radial)`` layout (each row of ``PolarGrid.r`` is one spoke's
-own radial samples, the natural shape for *building* the grid, not for
-storing a transformed image). Transpose a ``sample_cartesian`` result before
-passing it to ``forward_pft``.
-
-As a discrete transform, ``forward_pft``/``inverse_pft`` apply to any
-``(n_radial, n_angular)`` array and invert each other to rounding error. As an
-approximation of the continuous 2-D Fourier transform, the input must be
-samples at the grid's own ``(r_pk, theta_p)`` -- not a uniform polar array,
-which must first be interpolated along each spoke onto ``PolarGrid.r``
-(``pypft.grid.resample_uniform_polar``) -- and
-the output then approximates the transform at ``(rho_qm, psi_q)``. Even on the
-grid, that approximation carries the error of the transform's identification
-of a spoke's angular sample index with a harmonic order, measured by the
-relative L2 error rather than by the average dB error; see ``DESIGN_NOTES.md``,
-"Grid: the spatial row index is a spoke, and the transform identifies it with
-a harmonic."
-
-Both directions accept a single sample ``(radial, angular)`` or a batch
-``(radial, angular, batch)`` of them, batch axis after the sample axes
-(``pypft.axes.DEFAULT_BATCH_AXIS``). That fixed layout is what makes
-``forward_pft``/``inverse_pft`` polar; the steps under them are not tied to it.
-The angular DFT/IDFT already operate along a single named axis of an
-arbitrary-rank array (``pypft.dft``), and ``scaled_hankel`` (below) takes its
-radial and harmonic axes explicitly and accepts any rank, so a layer with a
-different layout can apply the same steps on whichever axes it names.
+``scaled_hankel`` takes its radial and harmonic axes explicitly and accepts any
+rank, so a layer with a different layout can apply the same step on whichever axes
+it names; the plan fixes PyPFT's own ``(radial, angular[, batch])`` layout.
 """
 
 from enum import Enum, auto
@@ -64,10 +31,9 @@ from pypft.axes import (
     PolarAxis,
     _value_is_polar_sample_or_batch,
 )
-from pypft.dft import angular_dft, inverse_angular_dft
+from pypft.bessel_zero.grid import BesselZeroGrid, _type_is_bessel_zero_grid
 from pypft.dht import hankel_transform, inverse_hankel_transform
 from pypft.dht._cached import CachedBesselDHT
-from pypft.grid import PolarGrid, _type_is_polar_grid
 from pypft.utils.validators import EnumValidator, IntValidator, NumpyValidator
 
 # ======================================================================================
@@ -113,7 +79,7 @@ def _harmonic_sign(n: int) -> float:
 
 def _scaled_hankel_harmonic_loop(
     values: np.ndarray,
-    grid: PolarGrid,
+    grid: BesselZeroGrid,
     *,
     direction: Direction,
     axis: int,
@@ -131,7 +97,7 @@ def _scaled_hankel_harmonic_loop(
     :type values: np.ndarray
     :param grid: The grid whose harmonics, order, and space limit drive the
         per-harmonic transform.
-    :type grid: pypft.grid.PolarGrid
+    :type grid: pypft.bessel_zero.grid.BesselZeroGrid
     :param direction: Whether to apply the forward or the inverse scaled
         Hankel transform.
     :type direction: Direction
@@ -196,7 +162,7 @@ STACKED_KERNEL_CACHE_MAXSIZE = 32
 
 @lru_cache(maxsize=STACKED_KERNEL_CACHE_MAXSIZE)
 def _stacked_kernel_and_factors(
-    grid: PolarGrid, direction: Direction
+    grid: BesselZeroGrid, direction: Direction
 ) -> tuple[np.ndarray, np.ndarray]:
     """Build one ``(n_angular, n_radial, n_radial)`` kernel stack, plus its factors.
 
@@ -205,7 +171,7 @@ def _stacked_kernel_and_factors(
     be stacked along a new leading axis -- reusing ``CachedBesselDHT``'s own
     ``(n, size)`` LRU cache directly, bypassing ``hankel_transform``'s public
     dispatch and per-call validation, since ``STACKED_KERNEL`` exists
-    specifically to remove Python-level per-harmonic overhead. ``PolarGrid``
+    specifically to remove Python-level per-harmonic overhead. ``BesselZeroGrid``
     is itself frozen and hashable, so this whole stack -- not just the
     individual per-harmonic kernels -- is cached keyed on ``(grid,
     direction)``, the same "many calls share one discretization" usage
@@ -216,7 +182,7 @@ def _stacked_kernel_and_factors(
 
     :param grid: The grid whose harmonics, order, and space limit drive the
         per-harmonic transform.
-    :type grid: pypft.grid.PolarGrid
+    :type grid: pypft.bessel_zero.grid.BesselZeroGrid
     :param direction: Whether to apply the forward or the inverse scaled
         Hankel transform.
     :type direction: Direction
@@ -249,7 +215,7 @@ def _stacked_kernel_and_factors(
 
 def _scaled_hankel_stacked_kernel(
     values: np.ndarray,
-    grid: PolarGrid,
+    grid: BesselZeroGrid,
     *,
     direction: Direction,
     axis: int,
@@ -271,7 +237,7 @@ def _scaled_hankel_stacked_kernel(
     :type values: np.ndarray
     :param grid: The grid whose harmonics, order, and space limit drive the
         per-harmonic transform.
-    :type grid: pypft.grid.PolarGrid
+    :type grid: pypft.bessel_zero.grid.BesselZeroGrid
     :param direction: Whether to apply the forward or the inverse scaled
         Hankel transform.
     :type direction: Direction
@@ -357,7 +323,7 @@ def _validate_scaled_hankel_axes(
 
 def scaled_hankel(
     values: np.ndarray,
-    grid: PolarGrid,
+    grid: BesselZeroGrid,
     *,
     direction: Direction,
     axis: int,
@@ -376,7 +342,7 @@ def scaled_hankel(
     gets which order and scale factor is identical either way.
 
     This is the single place in ``src/`` that names the radial axis:
-    ``forward_pft``/``inverse_pft`` always pass ``PolarAxis.RADIAL``/
+    ``BesselZeroPlan`` always passes ``PolarAxis.RADIAL``/
     ``PolarAxis.ANGULAR`` explicitly rather than relying on a default, since
     ``hankel_transform`` itself defaults its own ``axis`` to ``-1`` for an
     unrelated, purely conventional reason (see ``pypft.axes``'s axis-default
@@ -391,7 +357,7 @@ def scaled_hankel(
     :type values: np.ndarray
     :param grid: The grid whose harmonics, order, and space limit drive the
         per-harmonic transform.
-    :type grid: pypft.grid.PolarGrid
+    :type grid: pypft.bessel_zero.grid.BesselZeroGrid
     :param direction: Whether to apply the forward or the inverse scaled
         Hankel transform.
     :type direction: Direction
@@ -411,7 +377,7 @@ def scaled_hankel(
     """
     NumpyValidator.type_is_ndarray(value=values)
     NumpyValidator.value_is_at_least_1d(value=values)
-    _type_is_polar_grid(value=grid)
+    _type_is_bessel_zero_grid(value=grid)
     EnumValidator.type_is_enum(value=direction)
     EnumValidator.value_is_enum_member(value=direction, enum_class=Direction)
     EnumValidator.type_is_enum(value=implementation)
@@ -437,7 +403,7 @@ def scaled_hankel(
 
 
 # ======================================================================================
-# The forward and inverse PFT
+# Input validation shared by the plan and the domain chain
 # ======================================================================================
 
 
@@ -480,13 +446,15 @@ def _validate_batch_axis(values: np.ndarray, batch_axis: int) -> None:
         )
 
 
-def _validate_pft_input(values: np.ndarray, grid: PolarGrid, batch_axis: int) -> None:
-    """Validate the shared arguments of ``forward_pft``/``inverse_pft``.
+def _validate_pft_input(
+    values: np.ndarray, grid: BesselZeroGrid, batch_axis: int
+) -> None:
+    """Validate a polar array against the grid it is defined on.
 
     :param values: The polar array to be transformed.
     :type values: np.ndarray
     :param grid: The sampling grid ``values`` is defined on.
-    :type grid: pypft.grid.PolarGrid
+    :type grid: pypft.bessel_zero.grid.BesselZeroGrid
     :param batch_axis: The axis of ``values`` holding the batch dimension, if
         any -- meaningful only when ``values`` is a batch.
     :type batch_axis: int
@@ -498,7 +466,7 @@ def _validate_pft_input(values: np.ndarray, grid: PolarGrid, batch_axis: int) ->
 
     """
     _validate_batch_axis(values=values, batch_axis=batch_axis)
-    _type_is_polar_grid(value=grid)
+    _type_is_bessel_zero_grid(value=grid)
     if values.ndim == POLAR_SAMPLE_NDIM:
         reference = np.empty((grid.n_radial, grid.n_angular))
         NumpyValidator.value1_shape_matches_value2(value1=values, value2=reference)
@@ -515,99 +483,3 @@ def _validate_pft_input(values: np.ndarray, grid: PolarGrid, batch_axis: int) ->
             value2=np.empty(grid.n_angular),
             axis2=0,
         )
-
-
-def forward_pft(
-    f: np.ndarray, grid: PolarGrid, *, batch_axis: int = DEFAULT_BATCH_AXIS
-) -> np.ndarray:
-    """Compute the forward polar Fourier transform (PFT).
-
-    ``f(r, theta) --DFT_theta--> f_n(r) --H_n--> F_n(rho) --IDFT_phi-->
-    F(rho, phi)``: an angular DFT turns the physical angle axis into a
-    harmonic-order axis, ``scaled_hankel`` applies the order-specific radial
-    transform, and an angular IDFT turns the harmonic axis back into a
-    physical angle -- this time the frequency domain's own ``phi``.
-
-    The result is exactly invertible by ``inverse_pft`` for any input. It
-    approximates the continuous 2-D Fourier transform at ``grid.rho.T``,
-    ``grid.psi`` only when ``f`` holds samples at ``grid.r.T``, ``grid.theta``
-    (a uniform polar array must be interpolated along each spoke first, with
-    ``pypft.grid.resample_uniform_polar``), and
-    even then with the error of identifying each spoke's angular sample index
-    with a harmonic order: small for content that varies slowly across the
-    per-spoke radius offsets, large otherwise, and hidden by the average dB
-    error. See ``DESIGN_NOTES.md``, "Grid: the spatial row index is a spoke,
-    and the transform identifies it with a harmonic."
-
-    :param f: The space-domain samples ``f(r, theta)``: a single sample on
-        ``grid``'s ``(n_radial, n_angular)`` layout (``pypft.axes.PolarAxis``),
-        or a batch ``(n_radial, n_angular, batch)`` of them.
-    :type f: np.ndarray
-    :param grid: The sampling grid ``f`` is defined on.
-    :type grid: pypft.grid.PolarGrid
-    :param batch_axis: The axis of ``f`` holding the batch dimension, only
-        meaningful for a batch -- PyPFT's own layout always places it after the
-        sample axes, so the only accepted value is
-        ``pypft.axes.DEFAULT_BATCH_AXIS``.
-    :type batch_axis: int
-    :returns: The frequency-domain samples ``F(rho, phi)``, on the same layout.
-    :rtype: np.ndarray
-    :raises TypeError: If any argument has the wrong type.
-    :raises ValueError: If ``f`` is neither a single sample nor a batch, or its
-        shape does not match ``grid``.
-
-    """
-    _validate_pft_input(values=f, grid=grid, batch_axis=batch_axis)
-    f_n = angular_dft(x=f, axis=PolarAxis.ANGULAR)
-    F_n = scaled_hankel(
-        values=f_n,
-        grid=grid,
-        direction=Direction.FORWARD,
-        axis=PolarAxis.RADIAL,
-        angular_axis=PolarAxis.ANGULAR,
-    )
-    return inverse_angular_dft(X=F_n, axis=PolarAxis.ANGULAR)
-
-
-def inverse_pft(
-    F: np.ndarray, grid: PolarGrid, *, batch_axis: int = DEFAULT_BATCH_AXIS
-) -> np.ndarray:
-    """Compute the inverse polar Fourier transform (IPFT).
-
-    The exact mirror of ``forward_pft``: ``F(rho, phi) --DFT_phi--> F_n(rho)
-    --H_n--> f_n(r) --IDFT_theta--> f(r, theta)``.
-
-    ``inverse_pft(forward_pft(f, grid), grid)`` returns ``f`` to rounding error
-    for any ``f``, which certifies invertibility, never accuracy. Given samples
-    of a continuous transform at ``grid.rho.T``, ``grid.psi``, the result
-    approximates the continuous inverse at ``grid.r.T``, ``grid.theta``, with
-    the same spoke-to-harmonic identification error as ``forward_pft``.
-
-    :param F: The frequency-domain samples ``F(rho, phi)``: a single sample on
-        ``grid``'s ``(n_radial, n_angular)`` layout (``pypft.axes.PolarAxis``),
-        or a batch ``(n_radial, n_angular, batch)`` of them.
-    :type F: np.ndarray
-    :param grid: The sampling grid ``F`` is defined on.
-    :type grid: pypft.grid.PolarGrid
-    :param batch_axis: The axis of ``F`` holding the batch dimension, only
-        meaningful for a batch -- PyPFT's own layout always places it after the
-        sample axes, so the only accepted value is
-        ``pypft.axes.DEFAULT_BATCH_AXIS``.
-    :type batch_axis: int
-    :returns: The space-domain samples ``f(r, theta)``, on the same layout.
-    :rtype: np.ndarray
-    :raises TypeError: If any argument has the wrong type.
-    :raises ValueError: If ``F`` is neither a single sample nor a batch, or its
-        shape does not match ``grid``.
-
-    """
-    _validate_pft_input(values=F, grid=grid, batch_axis=batch_axis)
-    F_n = angular_dft(x=F, axis=PolarAxis.ANGULAR)
-    f_n = scaled_hankel(
-        values=F_n,
-        grid=grid,
-        direction=Direction.INVERSE,
-        axis=PolarAxis.RADIAL,
-        angular_axis=PolarAxis.ANGULAR,
-    )
-    return inverse_angular_dft(X=f_n, axis=PolarAxis.ANGULAR)

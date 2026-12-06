@@ -1,9 +1,9 @@
-"""Tests for the typed domain objects (``pypft.domains``).
+"""Tests for the typed domain objects (``pypft.bessel_zero.domains``).
 
 ``BaseSignal``'s four subclasses are a thin, typed shell over the already-verified
-``pypft.transform``/``pypft.dft`` numerics -- these tests check the shell itself:
+``pypft.bessel_zero.transform``/``pypft.dft`` numerics -- these tests check the shell itself:
 that each legal edge round-trips, that ``to`` composes the full chain to match
-``forward_pft``/``inverse_pft`` exactly, that an illegal hand-written chain is both a
+``kspace_from_image``/``image_from_kspace`` exactly, that an illegal hand-written chain is both a
 ``pyright`` error (the ``# type: ignore`` on the call below) and a runtime
 ``AttributeError``, and that the dynamic ``to`` still validates its own argument.
 """
@@ -11,7 +11,7 @@ that each legal edge round-trips, that ``to`` composes the full chain to match
 import numpy as np
 import pytest
 
-from pypft.domains import (
+from pypft.bessel_zero.domains import (
     _POLAR_CHAIN,
     _STEP_BACKWARD,
     _STEP_TOWARD,
@@ -22,8 +22,12 @@ from pypft.domains import (
     PolarSpatialAngularSignal,
     PolarSpatialHarmonicSignal,
 )
-from pypft.grid import PolarGrid
-from pypft.transform import forward_pft, inverse_pft
+from pypft.bessel_zero.grid import (
+    BesselZeroGrid,
+)
+from pypft.bessel_zero.plan import (
+    BesselZeroPlan,
+)
 
 _R = 40.0
 _N_RADIAL = 32
@@ -43,7 +47,7 @@ def _random_values(rng: np.random.Generator) -> np.ndarray:
 
 def test_each_subclass_is_tagged_with_its_own_domain():
     """Every ``BaseSignal`` subclass fixes ``domain`` to its own member."""
-    grid = PolarGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
+    grid = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
     values = np.zeros((_N_RADIAL, _N_ANGULAR), dtype=complex)
     assert (
         PolarSpatialAngularSignal(values=values, grid=grid).domain
@@ -65,7 +69,7 @@ def test_each_subclass_is_tagged_with_its_own_domain():
 
 def test_construction_rejects_a_shape_mismatched_with_the_grid():
     """``BaseSignal.__post_init__`` validates ``values``'s shape against ``grid``."""
-    grid = PolarGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
+    grid = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
     wrong = np.zeros((_N_RADIAL, _N_ANGULAR + 1), dtype=complex)
     with pytest.raises(ValueError):
         PolarSpatialAngularSignal(values=wrong, grid=grid)
@@ -73,14 +77,14 @@ def test_construction_rejects_a_shape_mismatched_with_the_grid():
 
 def test_construction_rejects_a_non_ndarray_values_argument():
     """``BaseSignal.__post_init__`` type-validates ``values``."""
-    grid = PolarGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
+    grid = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
     with pytest.raises(TypeError):
         PolarSpatialAngularSignal(values=[[0.0]], grid=grid)  # type: ignore[arg-type]
 
 
 def test_construction_accepts_a_batch():
     """``values`` may be a batch of samples, batch axis after the sample axes."""
-    grid = PolarGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
+    grid = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
     values = np.zeros((_N_RADIAL, _N_ANGULAR, 3), dtype=complex)
     signal = PolarSpatialAngularSignal(values=values, grid=grid)
     assert signal.values.shape == (_N_RADIAL, _N_ANGULAR, 3)
@@ -88,7 +92,7 @@ def test_construction_accepts_a_batch():
 
 def test_construction_rejects_a_batch_axis_on_a_single_sample():
     """A single sample has no batch axis to place -- passing one is a caller error."""
-    grid = PolarGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
+    grid = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
     values = np.zeros((_N_RADIAL, _N_ANGULAR), dtype=complex)
     with pytest.raises(ValueError):
         PolarSpatialAngularSignal(values=values, grid=grid, batch_axis=0)
@@ -96,7 +100,7 @@ def test_construction_rejects_a_batch_axis_on_a_single_sample():
 
 def test_construction_rejects_a_batch_axis_that_is_not_last():
     """PyPFT's own layout always places the batch axis after the sample axes."""
-    grid = PolarGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
+    grid = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
     values = np.zeros((_N_RADIAL, _N_ANGULAR, 3), dtype=complex)
     with pytest.raises(ValueError):
         PolarSpatialAngularSignal(values=values, grid=grid, batch_axis=0)
@@ -134,7 +138,7 @@ def test_every_step_method_is_named_after_its_destination_domain(edge: int):
 
 def test_the_spatial_angular_edge_round_trips():
     """The spatial domain's angular DFT/IDFT edge is an inverse pair."""
-    grid = PolarGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
+    grid = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
     rng = np.random.default_rng(0)
     original = PolarSpatialAngularSignal(values=_random_values(rng), grid=grid)
 
@@ -145,7 +149,7 @@ def test_the_spatial_angular_edge_round_trips():
 
 def test_the_scaled_hankel_edge_round_trips():
     """The scaled Hankel transform edge, spatial to frequency, is an inverse pair."""
-    grid = PolarGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
+    grid = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
     rng = np.random.default_rng(1)
     original = PolarSpatialHarmonicSignal(values=_random_values(rng), grid=grid)
 
@@ -158,7 +162,7 @@ def test_the_scaled_hankel_edge_round_trips():
 
 def test_the_frequency_angular_edge_round_trips():
     """The frequency domain's own angular DFT/IDFT edge is likewise an inverse pair."""
-    grid = PolarGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
+    grid = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
     rng = np.random.default_rng(2)
     original = PolarFrequencyHarmonicSignal(values=_random_values(rng), grid=grid)
 
@@ -173,34 +177,34 @@ def test_the_frequency_angular_edge_round_trips():
 
 
 def test_to_composes_the_full_forward_chain_matching_forward_pft():
-    """Walking ``SPATIAL_ANGULAR`` to ``FREQUENCY_ANGULAR`` matches ``forward_pft``."""
-    grid = PolarGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
+    """Walking ``SPATIAL_ANGULAR`` to ``FREQUENCY_ANGULAR`` matches ``kspace_from_image``."""
+    grid = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
     f = np.exp(-(grid.r.T**2))
     signal = PolarSpatialAngularSignal(values=f, grid=grid)
 
     walked = signal.to(PolarDomain.FREQUENCY_ANGULAR)
 
-    expected = forward_pft(f=f, grid=grid)
+    expected = BesselZeroPlan(grid=grid).kspace_from_image(values=f)
     np.testing.assert_allclose(walked.values, expected)
     assert walked.domain is PolarDomain.FREQUENCY_ANGULAR
 
 
 def test_to_composes_the_full_backward_chain_matching_inverse_pft():
-    """Walking ``FREQUENCY_ANGULAR`` to ``SPATIAL_ANGULAR`` matches ``inverse_pft``."""
-    grid = PolarGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
+    """Walking ``FREQUENCY_ANGULAR`` to ``SPATIAL_ANGULAR`` matches ``image_from_kspace``."""
+    grid = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
     F = np.pi * np.exp(-(grid.rho.T**2) / 4.0)
     signal = PolarFrequencyAngularSignal(values=F, grid=grid)
 
     walked = signal.to(PolarDomain.SPATIAL_ANGULAR)
 
-    expected = inverse_pft(F=F, grid=grid)
+    expected = BesselZeroPlan(grid=grid).image_from_kspace(values=F)
     np.testing.assert_allclose(walked.values, expected)
     assert walked.domain is PolarDomain.SPATIAL_ANGULAR
 
 
 def test_to_composes_the_full_forward_chain_for_a_batch():
     """``to`` also composes correctly on a batch of samples."""
-    grid = PolarGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
+    grid = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
     f = np.broadcast_to(
         array=np.exp(-(grid.r.T**2))[..., np.newaxis], shape=(_N_RADIAL, _N_ANGULAR, 3)
     ).copy()
@@ -208,14 +212,14 @@ def test_to_composes_the_full_forward_chain_for_a_batch():
 
     walked = signal.to(PolarDomain.FREQUENCY_ANGULAR)
 
-    expected = forward_pft(f=f, grid=grid)
+    expected = BesselZeroPlan(grid=grid).kspace_from_image(values=f)
     np.testing.assert_allclose(walked.values, expected)
     assert walked.batch_axis == signal.batch_axis
 
 
 def test_to_a_signals_own_domain_is_a_no_op():
     """Walking to the domain a signal is already in returns it unchanged."""
-    grid = PolarGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
+    grid = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
     rng = np.random.default_rng(3)
     signal = PolarSpatialHarmonicSignal(values=_random_values(rng), grid=grid)
 
@@ -226,7 +230,7 @@ def test_to_a_signals_own_domain_is_a_no_op():
 
 def test_to_rejects_a_non_domain_type():
     """The dynamic ``to`` type-validates its ``domain`` argument."""
-    grid = PolarGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
+    grid = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
     signal = PolarSpatialAngularSignal(
         values=np.zeros((_N_RADIAL, _N_ANGULAR), dtype=complex), grid=grid
     )
@@ -236,9 +240,11 @@ def test_to_rejects_a_non_domain_type():
 
 def test_to_rejects_an_enum_member_of_the_wrong_type():
     """The dynamic ``to`` rejects an enum member that isn't a ``PolarDomain``."""
-    from pypft.transform import Direction
+    from pypft.bessel_zero.transform import (
+        Direction,
+    )
 
-    grid = PolarGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
+    grid = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
     signal = PolarSpatialAngularSignal(
         values=np.zeros((_N_RADIAL, _N_ANGULAR), dtype=complex), grid=grid
     )
@@ -260,7 +266,7 @@ def test_a_hand_written_illegal_edge_is_not_a_valid_attribute():
     (``PolarSpatialHarmonicSignal``) defines ``to_frequency_harmonic``. Removing
     the comment makes the quality gate's own ``pyright`` step fail.
     """
-    grid = PolarGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
+    grid = BesselZeroGrid(n_radial=_N_RADIAL, n_angular=_N_ANGULAR, R=_R)
     signal: BaseSignal = PolarSpatialAngularSignal(
         values=np.zeros((_N_RADIAL, _N_ANGULAR), dtype=complex), grid=grid
     )

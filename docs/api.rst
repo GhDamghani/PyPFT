@@ -7,6 +7,12 @@ pypft
 .. automodule:: pypft
    :members:
 
+pypft.methods
+-------------
+
+.. automodule:: pypft.methods
+   :members:
+
 pypft.axes
 ----------
 
@@ -17,12 +23,6 @@ pypft.geometry
 --------------
 
 .. automodule:: pypft.geometry
-   :members:
-
-pypft.grid
-----------
-
-.. automodule:: pypft.grid
    :members:
 
 pypft.dht
@@ -37,10 +37,40 @@ pypft.dft
 .. automodule:: pypft.dft
    :members:
 
-pypft.transform
-----------------
+pypft.bessel_zero.grid
+----------------------
 
-.. automodule:: pypft.transform
+.. automodule:: pypft.bessel_zero.grid
+   :members:
+
+pypft.bessel_zero.resample
+--------------------------
+
+.. automodule:: pypft.bessel_zero.resample
+   :members:
+
+pypft.bessel_zero.transform
+---------------------------
+
+.. automodule:: pypft.bessel_zero.transform
+   :members:
+
+pypft.bessel_zero.plan
+----------------------
+
+.. automodule:: pypft.bessel_zero.plan
+   :members:
+
+pypft.bessel_zero.domains
+-------------------------
+
+.. automodule:: pypft.bessel_zero.domains
+   :members:
+
+pypft.bessel_zero.viz
+---------------------
+
+.. automodule:: pypft.bessel_zero.viz
    :members:
 
 pypft.ring
@@ -61,12 +91,6 @@ pypft.samples
 .. automodule:: pypft.samples
    :members:
 
-pypft.domains
--------------
-
-.. automodule:: pypft.domains
-   :members:
-
 pypft.viz
 ---------
 
@@ -74,7 +98,7 @@ pypft.viz
    :members:
 
 pypft.utils.validators
------------------------
+----------------------
 
 .. automodule:: pypft.utils.validators
    :members:
