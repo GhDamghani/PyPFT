@@ -1,8 +1,7 @@
 """Run the claims of ``proofs/`` tagged ``fast``: each must hold, each control must fail.
 
-The full set runs as its own step of the quality gate (``proofs/run_proofs.py``). The
-proofs need the ``proofs`` dependency group (``uv sync --group proofs``); without SymPy
-this module is skipped.
+The full set runs with ``proofs/run_proofs.py``. The proofs need the ``proofs``
+dependency group (``uv sync --group proofs``); without SymPy this module is skipped.
 """
 
 import sys

@@ -74,9 +74,8 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
   `flake8-docstrings`), `uv run pyright`, `uv run vulture src scripts`.
 - Run the whole quality gate at once (what CI runs): `./scripts/Invoke-QualityGate.ps1` — fetching
   missing test samples (`python -m pypft.samples --directory tests/samples --cache-directory
-  .local_files/samples`), pytest (with the `proofs` group, so `tests/test_proofs.py` runs), the
-  notebook suite (`./scripts/Test-Notebooks.ps1`, `uv run pytest --nbmake notebooks/`), the full proof
-  set (`proofs/run_proofs.py`, ~13 s), black `--check`,
+  .local_files/samples`), pytest, the
+  notebook suite (`./scripts/Test-Notebooks.ps1`, `uv run pytest --nbmake notebooks/`), black `--check`,
   isort `--check-only`, flake8, pyright, vulture, `sphinx-build -W`, `uv build`, in that order, stopping at
   the first failure. `Test-Notebooks.ps1` is still a separate, standalone script (useful on its own when
   only notebooks changed), just also invoked as one step of the main gate rather than only by CI calling it
@@ -91,7 +90,7 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
   importing nothing from `src/pypft`; `proofs/README.md` explains claims, the five proof styles and the
   five controls (deliberately false claims that must fail). The `proofs` dependency group (`sympy`,
   `mpmath`) is not in a plain `uv sync`; `tests/test_proofs.py` runs the claims tagged `fast` and is
-  skipped without SymPy (so `tests.yml`'s legs skip it; the gate runs it). Equation numbers come from an
+  skipped without SymPy. CI never installs the group, so the proofs run only locally, by hand: they certify fixed paper identities and do not change with the code. Equation numbers come from an
   optional `proofs/equations.json` the paper build writes. `proofs/` is black/isort
   formatted but excluded from flake8 and pyright (SymPy's stubs do not type its operators).
 - Regenerate the package's Mermaid class diagram: `uv run python scripts/make_class_diagram.py

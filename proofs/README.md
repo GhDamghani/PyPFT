@@ -11,7 +11,7 @@ uv run --group proofs python proofs/run_proofs.py
 ```
 
 `--fast` runs only the claims tagged `fast`, which `tests/test_proofs.py` also runs
-under pytest. The quality gate runs the full set. One line is printed per claim, and
+under pytest when the `proofs` group is installed. CI runs neither: the proofs certify fixed identities of the paper and are run by hand. One line is printed per claim, and
 the exit status is non-zero if any claim fails or any control passes.
 
 ## What a claim is
