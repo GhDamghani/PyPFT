@@ -57,18 +57,18 @@ import numpy as np
 import pypft
 
 # The transform's own polar sampling grid
-grid = pypft.PolarGrid(n_radial=383, n_angular=15, R=40.0)
+grid = pypft.BesselZeroGrid(n_radial=383, n_angular=15, R=40.0)
 
 # A Gaussian sampled on that grid, in PyPFT's (radial, angular) layout
 f = np.exp(-(grid.r.T**2))
 
 # Forward and inverse polar Fourier transform
-F = pypft.forward_pft(f=f, grid=grid)
-f_reconstructed = pypft.inverse_pft(F=F, grid=grid)
+F = pypft.BesselZeroPlan(grid=grid).kspace_from_image(values=f)
+f_reconstructed = pypft.BesselZeroPlan(grid=grid).image_from_kspace(values=F)
 
 # Show the spectrum as a disk
 spectrum = pypft.PolarFrequencyAngularSignal(values=F, grid=grid)
-pypft.render_cartesian(signal=spectrum, height=256, width=256)
+pypft.render_signal(signal=spectrum, height=256, width=256)
 ```
 
 ## What's inside
@@ -76,8 +76,8 @@ pypft.render_cartesian(signal=spectrum, height=256, width=256)
 | Module                                 | What it does                                                      | Tutorial                        |
 | -------------------------------------- | ----------------------------------------------------------------- | ------------------------------- |
 | `pypft.dht`                            | The discrete Hankel transform                                     | `03_discrete_hankel_transform`  |
-| `pypft.PolarGrid`                      | The transform's own sampling grid, with adequacy warnings         | `02_sampling_grids`             |
-| `forward_pft`, `inverse_pft`           | The exact discrete PFT and its inverse, single samples or batches | `05_pft_and_ipft`, `06_batches` |
+| `pypft.BesselZeroGrid`                 | The transform's own sampling grid, with adequacy warnings         | `02_sampling_grids`             |
+| `pypft.BesselZeroPlan`                 | The exact discrete PFT and its inverse, single samples or batches | `05_pft_and_ipft`, `06_batches` |
 | `forward_pft_ring`, `inverse_pft_ring` | The ring-consistent route to the continuous transform             | `05_pft_and_ipft`               |
 | `PolarDomain`, signal classes          | Typed signals that move along the chain                           | `04_domains`                    |
 | `pypft.acquisition`                    | Radial k-space lines into the polar layout                        | `09_experimental_data`          |

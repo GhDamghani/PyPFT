@@ -1,6 +1,6 @@
 """Typed domain objects: the legal-move shell over the verified PFT numerics.
 
-``forward_pft``/``inverse_pft`` (``pypft.transform``) already compose the angular
+``BesselZeroPlan`` (``pypft.bessel_zero.plan``) already composes the angular
 DFT/IDFT and the per-harmonic scaled Hankel transform correctly -- this module adds
 nothing numerical on top of them. What it adds is a *typed* way to name where a polar
 array sits along that chain, and to walk between those points one verified step at a
@@ -24,8 +24,8 @@ no separate legality table to keep in sync with it. See ``DESIGN_NOTES.md``,
 
 ``values``/``grid``-in, ``values``/``grid``-out stays the primitive: ``BaseSignal`` and
 its four subclasses (one per ``PolarDomain`` member) are a thin, optional convenience
-wrapping that primitive with its own domain, so the numeric path in ``pypft.transform``
-never requires this module.
+wrapping that primitive with its own domain, so ``BesselZeroPlan`` never requires
+this module.
 """
 
 from dataclasses import dataclass
@@ -36,9 +36,9 @@ import numpy as np
 from matplotlib.axes import Axes
 
 from pypft.axes import DEFAULT_BATCH_AXIS, PolarAxis
+from pypft.bessel_zero.grid import BesselZeroGrid
+from pypft.bessel_zero.transform import Direction, _validate_pft_input, scaled_hankel
 from pypft.dft import angular_dft, inverse_angular_dft
-from pypft.grid import PolarGrid
-from pypft.transform import Direction, _validate_pft_input, scaled_hankel
 from pypft.utils.validators import EnumValidator
 
 # ======================================================================================
@@ -78,7 +78,8 @@ _STEP_TOWARD: tuple[str, str, str] = (
 )
 """The method that advances a signal from ``_POLAR_CHAIN[i]`` to
 ``_POLAR_CHAIN[i + 1]``, for each of the chain's three edges -- edges 0 and 2 are
-angular (DFT), edge 1 is radial (DHT), matching ``forward_pft``'s own step order."""
+angular (DFT), edge 1 is radial (DHT), matching ``BesselZeroPlan.kspace_from_image``'s
+own step order."""
 
 _STEP_BACKWARD: tuple[str, str, str] = (
     "to_spatial_angular",
@@ -86,7 +87,8 @@ _STEP_BACKWARD: tuple[str, str, str] = (
     "to_frequency_harmonic",
 )
 """The method that retreats a signal from ``_POLAR_CHAIN[i + 1]`` to
-``_POLAR_CHAIN[i]``, mirroring ``_STEP_TOWARD`` -- matching ``inverse_pft``'s own step
+``_POLAR_CHAIN[i]``, mirroring ``_STEP_TOWARD`` -- matching
+``BesselZeroPlan.image_from_kspace``'s own step
 order."""
 
 
@@ -110,7 +112,7 @@ class BaseSignal:
         ``(n_radial, n_angular, batch)`` of them.
     :type values: np.ndarray
     :param grid: The sampling grid ``values`` is defined on.
-    :type grid: pypft.grid.PolarGrid
+    :type grid: pypft.bessel_zero.grid.BesselZeroGrid
     :param batch_axis: The axis of ``values`` holding the batch dimension, only
         meaningful for a batch -- PyPFT's own layout always places it after the
         sample axes, so the only accepted value is
@@ -123,7 +125,7 @@ class BaseSignal:
     """
 
     values: np.ndarray
-    grid: PolarGrid
+    grid: BesselZeroGrid
     domain: ClassVar[PolarDomain]
     batch_axis: int = DEFAULT_BATCH_AXIS
 
@@ -160,17 +162,17 @@ class BaseSignal:
         return signal
 
     def plot(self, ax: tuple[Axes, Axes] | None = None) -> tuple[Axes, Axes]:
-        """Delegate to ``pypft.viz.plot_signal`` for this signal.
+        """Delegate to ``pypft.bessel_zero.viz.plot_signal`` for this signal.
 
-        :param ax: See ``pypft.viz.plot_signal``.
+        :param ax: See ``pypft.bessel_zero.viz.plot_signal``.
         :type ax: tuple[Axes, Axes] | None
-        :returns: See ``pypft.viz.plot_signal``.
+        :returns: See ``pypft.bessel_zero.viz.plot_signal``.
         :rtype: tuple[Axes, Axes]
 
         """
-        # Deferred import: pypft.viz imports PolarDomain/BaseSignal from this
-        # module, so importing it at module level here would be circular.
-        from pypft.viz import plot_signal
+        # Deferred import: pypft.bessel_zero.viz imports PolarDomain/BaseSignal from
+        # this module, so importing it at module level here would be circular.
+        from pypft.bessel_zero.viz import plot_signal
 
         return plot_signal(signal=self, ax=ax)
 

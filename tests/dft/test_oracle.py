@@ -4,7 +4,7 @@ Assembles a verified forward-PFT prototype (Yao & Baddour Part II, its
 supplementary MATLAB appendix) using ``angular_dft``/``inverse_angular_dft``
 in place of the prototype's own raw ``fftshift(fft(ifftshift(...)))`` calls
 -- proving this subsystem's centering and harmonic-range derivation compose
-correctly with ``pypft.dht``, without introducing ``PolarGrid``/
+correctly with ``pypft.dht``, without introducing ``BesselZeroGrid``/
 ``transform.py``. This is a stronger check than testing ``pypft.dft`` in
 isolation: a wrong harmonic range, a mis-centered output, or an off-by-one in
 the Nyquist handling would all show up as a wrong dB error here, not just a

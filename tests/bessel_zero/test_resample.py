@@ -1,9 +1,9 @@
-"""Tests for ``pypft.grid.resample_uniform_polar``, the uniform-polar-to-grid bridge.
+"""Tests for ``pypft.bessel_zero.resample_uniform_polar``, the uniform-polar-to-grid bridge.
 
 The resampler interpolates uniform polar data, in ``pypft.geometry.cartesian_to_polar``'s
-radius convention, along each spoke onto ``PolarGrid.r``. These tests pin that it
+radius convention, along each spoke onto ``BesselZeroGrid.r``. These tests pin that it
 reproduces exactly what a cubic spline can represent, that it gives the same
-``forward_pft`` result as sampling on the grid (``DESIGN_NOTES.md``, "Grid: the spatial
+``kspace_from_image`` result as sampling on the grid (``DESIGN_NOTES.md``, "Grid: the spatial
 row index is a spoke, and the transform identifies it with a harmonic"), that the
 ``cartesian_to_polar`` route agrees with ``sample_cartesian``, and its input contract.
 Every tolerance is a measured value with a stated margin.
@@ -12,25 +12,29 @@ Every tolerance is a measured value with a stated margin.
 import numpy as np
 import pytest
 
-from pypft.dft import harmonics
-from pypft.geometry import cartesian_to_polar
-from pypft.grid import (
-    AngularUpsamplingWarning,
+from pypft.bessel_zero.grid import (
+    BesselZeroGrid,
     LimitKind,
-    PolarGrid,
+)
+from pypft.bessel_zero.plan import (
+    BesselZeroPlan,
+)
+from pypft.bessel_zero.resample import (
+    AngularUpsamplingWarning,
     RadiusCoverageError,
     resample_uniform_polar,
     resample_uniform_polar_frequency,
     sample_cartesian,
 )
-from pypft.transform import forward_pft
+from pypft.dft import harmonics
+from pypft.geometry import cartesian_to_polar
 
 # ======================================================================================
 # Shared grid and test functions
 # ======================================================================================
 
 #: A small grid, fast to build and transform.
-_GRID = PolarGrid(n_radial=64, n_angular=15, R=10.0)
+_GRID = BesselZeroGrid(n_radial=64, n_angular=15, R=10.0)
 
 #: The radius the uniform samples cover in most tests: exactly the grid's ``R``.
 _RADIUS = 10.0
@@ -180,8 +184,8 @@ def test_a_batch_resamples_each_element_like_a_single_sample() -> None:
 # Equivalence to sampling on the grid
 # ======================================================================================
 
-#: Measured relative L2 difference between ``forward_pft`` of the resampled uniform
-#: samples and ``forward_pft`` of the on-grid samples, from 64 uniform radii: 1.1e-5
+#: Measured relative L2 difference between ``kspace_from_image`` of the resampled uniform
+#: samples and ``kspace_from_image`` of the on-grid samples, from 64 uniform radii: 1.1e-5
 #: centered, 4.2e-6 off-center. Allowed here with a margin of ~10x over the larger.
 _ON_GRID_RTOL = 1e-4
 
@@ -196,19 +200,18 @@ def test_resampled_uniform_samples_transform_like_on_grid_samples(
         theta=_GRID.theta[np.newaxis, :],
         center=center,
     )
-    from_uniform = forward_pft(
-        f=resample_uniform_polar(values=uniform, grid=_GRID, radius=_RADIUS) + 0j,
-        grid=_GRID,
+    from_uniform = BesselZeroPlan(grid=_GRID).kspace_from_image(
+        values=resample_uniform_polar(values=uniform, grid=_GRID, radius=_RADIUS) + 0j
     )
-    on_grid = forward_pft(
-        f=_gaussian(r=_GRID.r.T, theta=_GRID.theta[np.newaxis, :], center=center) + 0j,
-        grid=_GRID,
+    on_grid = BesselZeroPlan(grid=_GRID).kspace_from_image(
+        values=_gaussian(r=_GRID.r.T, theta=_GRID.theta[np.newaxis, :], center=center)
+        + 0j
     )
     assert _relative_l2(approximation=from_uniform, exact=on_grid) < _ON_GRID_RTOL
 
 
-#: Measured relative L2 difference between ``forward_pft`` through
-#: ``cartesian_to_polar`` and ``resample_uniform_polar`` and ``forward_pft`` through
+#: Measured relative L2 difference between ``kspace_from_image`` through
+#: ``cartesian_to_polar`` and ``resample_uniform_polar`` and ``kspace_from_image`` through
 #: ``sample_cartesian``, on the image below: 2.7e-3. ``cartesian_to_polar`` samples
 #: the image at the nearest pixel, which dominates this difference. Allowed here with
 #: a margin of ~3.6x.
@@ -222,15 +225,16 @@ def test_the_cartesian_to_polar_route_agrees_with_sample_cartesian() -> None:
     x, y = cols - size / 2, rows - size / 2
     image = np.exp(-((x - 30) ** 2 + y**2) / (2 * 20**2))
     image += 0.6 * np.exp(-(x**2 + (y + 40) ** 2) / (2 * 25**2))
-    grid = PolarGrid(n_radial=96, n_angular=15, R=100.0)
+    grid = BesselZeroGrid(n_radial=96, n_angular=15, R=100.0)
 
     # The image's own inscribed radius is cartesian_to_polar's radius.
     uniform = cartesian_to_polar(image=image, n_radial=128, n_angular=grid.n_angular)
-    through_uniform = forward_pft(
-        f=resample_uniform_polar(values=uniform, grid=grid, radius=size / 2) + 0j,
-        grid=grid,
+    through_uniform = BesselZeroPlan(grid=grid).kspace_from_image(
+        values=resample_uniform_polar(values=uniform, grid=grid, radius=size / 2) + 0j
     )
-    direct = forward_pft(f=sample_cartesian(image=image, grid=grid).T + 0j, grid=grid)
+    direct = BesselZeroPlan(grid=grid).kspace_from_image(
+        values=sample_cartesian(image=image, grid=grid).T + 0j
+    )
     assert _relative_l2(approximation=through_uniform, exact=direct) < (
         _CARTESIAN_ROUTE_RTOL
     )
@@ -352,7 +356,7 @@ def test_accepts_data_reaching_past_the_grid() -> None:
 
 def test_rejects_band_limited_grids() -> None:
     """``R`` is a band limit there, which no data radius can be compared with."""
-    grid = PolarGrid(
+    grid = BesselZeroGrid(
         n_radial=64, n_angular=15, R=10.0, limit_kind=LimitKind.BAND_LIMITED
     )
     with pytest.raises(NotImplementedError):
@@ -458,7 +462,7 @@ def test_frequency_resampler_rejects_invalid_arguments(
 
 def test_frequency_resampler_rejects_band_limited_grids() -> None:
     """Only space-limited grids are supported, as for the space resampler."""
-    grid = PolarGrid(
+    grid = BesselZeroGrid(
         n_radial=64, n_angular=15, R=10.0, limit_kind=LimitKind.BAND_LIMITED
     )
     with pytest.raises(NotImplementedError):

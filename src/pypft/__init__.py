@@ -1,30 +1,37 @@
-"""PyPFT: a polar Fourier transform toolkit for polar-coordinate MR images."""
+"""PyPFT: a polar Fourier transform toolkit for polar-coordinate MR images.
+
+Methods are peers, each a plan satisfying ``PolarFourierPlan``: so far the
+Bessel-zero method (``pypft.bessel_zero``).
+"""
 
 from .axes import DEFAULT_BATCH_AXIS, POLAR_SAMPLE_NDIM, PolarAxis
+from .bessel_zero import (
+    BaseSignal,
+    BesselZeroGrid,
+    BesselZeroPlan,
+    LimitKind,
+    PFTTrace,
+    PolarDomain,
+    PolarFrequencyAngularSignal,
+    PolarFrequencyHarmonicSignal,
+    PolarSpatialAngularSignal,
+    PolarSpatialHarmonicSignal,
+    plot_signal,
+    render_signal,
+    resample_uniform_polar,
+    resample_uniform_polar_frequency,
+    sample_cartesian,
+    trace_image_from_kspace,
+    trace_kspace_from_image,
+)
 from .dht import (
     DHTImplementation,
     hankel_transform,
     inverse_hankel_transform,
     sample_points,
 )
-from .domains import (
-    BaseSignal,
-    PolarDomain,
-    PolarFrequencyAngularSignal,
-    PolarFrequencyHarmonicSignal,
-    PolarSpatialAngularSignal,
-    PolarSpatialHarmonicSignal,
-)
 from .geometry import cartesian_to_polar, polar_to_cartesian
-from .grid import (
-    LimitKind,
-    PolarGrid,
-    check_adequacy,
-    check_nyquist_adequacy,
-    resample_uniform_polar,
-    resample_uniform_polar_frequency,
-    sample_cartesian,
-)
+from .methods import PolarFourierPlan, PolarPoints, PolarSampleLayout, UniformPolarGrid
 from .ring import (
     evaluate_frequency,
     evaluate_space,
@@ -33,17 +40,12 @@ from .ring import (
     sample_harmonics_cartesian,
     sample_harmonics_uniform_polar,
 )
-from .transform import forward_pft, inverse_pft
-from .viz import (
-    PFTTrace,
-    forward_pft_traced,
-    inverse_pft_traced,
-    plot_signal,
-    render_cartesian,
-)
+from .viz import plot_polar, render_cartesian
 
 __all__ = [
     "BaseSignal",
+    "BesselZeroGrid",
+    "BesselZeroPlan",
     "DEFAULT_BATCH_AXIS",
     "DHTImplementation",
     "LimitKind",
@@ -51,31 +53,32 @@ __all__ = [
     "POLAR_SAMPLE_NDIM",
     "PolarAxis",
     "PolarDomain",
+    "PolarFourierPlan",
     "PolarFrequencyAngularSignal",
     "PolarFrequencyHarmonicSignal",
-    "PolarGrid",
+    "PolarPoints",
+    "PolarSampleLayout",
     "PolarSpatialAngularSignal",
     "PolarSpatialHarmonicSignal",
+    "UniformPolarGrid",
     "cartesian_to_polar",
-    "check_adequacy",
-    "check_nyquist_adequacy",
     "evaluate_frequency",
     "evaluate_space",
-    "forward_pft",
     "forward_pft_ring",
-    "forward_pft_traced",
     "hankel_transform",
     "inverse_hankel_transform",
-    "inverse_pft",
     "inverse_pft_ring",
-    "inverse_pft_traced",
+    "plot_polar",
     "plot_signal",
     "polar_to_cartesian",
     "render_cartesian",
+    "render_signal",
     "resample_uniform_polar",
     "resample_uniform_polar_frequency",
     "sample_cartesian",
     "sample_harmonics_cartesian",
     "sample_harmonics_uniform_polar",
     "sample_points",
+    "trace_image_from_kspace",
+    "trace_kspace_from_image",
 ]

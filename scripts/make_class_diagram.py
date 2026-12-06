@@ -222,7 +222,7 @@ def _referenced_names(annotation: str) -> set[str]:
 
     Deliberately lexical rather than a resolved type: an edge is wanted for
     ``BaseSignal`` in ``tuple[BaseSignal, ...]``, in ``ClassVar[PolarDomain]``, and in
-    ``pypft.grid.PolarGrid`` alike, and every name that is not a box in the
+    ``pypft.bessel_zero.BesselZeroGrid`` alike, and every name that is not a box in the
     diagram is filtered out by the caller anyway.
 
     :param annotation: The annotation's source text.

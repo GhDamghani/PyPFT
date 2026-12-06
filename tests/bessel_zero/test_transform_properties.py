@@ -6,10 +6,10 @@ builds directly (Eqs. 1-3 of the companion PeerJ CS Part II paper -- Part I
 restates the same kernel as its own Eq. 32). Properties that are purely
 about the kernel (orthogonality, the delta pair, the generalized shift, and
 the rules built from it) are tested against that explicit operator, since it
-is independent of ``forward_pft``/``inverse_pft``'s own FFT-based
+is independent of ``kspace_from_image``/``image_from_kspace``'s own FFT-based
 composition; properties about the *transform itself* (rotation equivariance,
 linearity, the DC term, conjugate symmetry) are tested directly against
-``forward_pft``/``inverse_pft``, which is both simpler and closer to how a
+``kspace_from_image``/``image_from_kspace``, which is both simpler and closer to how a
 caller would observe them.
 
 The paper additionally shows a Parseval relationship for an alternative,
@@ -25,16 +25,24 @@ the kernel this package actually uses, is tested below.
 import numpy as np
 
 from pypft.axes import PolarAxis
+from pypft.bessel_zero.grid import (
+    BesselZeroGrid,
+)
+from pypft.bessel_zero.plan import (
+    BesselZeroPlan,
+)
+from pypft.bessel_zero.transform import (
+    Direction,
+    scaled_hankel,
+)
 from pypft.dft import angular_dft, harmonics
 from pypft.dht import hankel_transform
-from pypft.grid import PolarGrid
-from pypft.transform import Direction, forward_pft, inverse_pft, scaled_hankel
 
-from .oracles.bessel_zero_kernel import kernel_matrix
+from ..oracles.bessel_zero_kernel import kernel_matrix
 
 #: Small enough to keep the O(n_radial**2 * n_angular**3) explicit kernel
 #: fast to build, while spanning several distinct harmonic orders (0-2).
-_GRID = PolarGrid(n_radial=6, n_angular=5, R=3.0)
+_GRID = BesselZeroGrid(n_radial=6, n_angular=5, R=3.0)
 
 #: The explicit kernel's own residual (from ``Y@Y != I`` exactly in floating
 #: point, summed over several harmonics) is larger than the DHT's own
@@ -312,14 +320,16 @@ def test_pft_generalized_parseval_non_symmetric_kernel():
 
 
 def test_forward_pft_is_linear():
-    """``forward_pft`` is a linear map: scaling and superposition commute with it."""
+    """``kspace_from_image`` is a linear map: scaling and superposition commute with it."""
     rng = np.random.default_rng(5)
     f1 = rng.standard_normal((_GRID.n_radial, _GRID.n_angular))
     f2 = rng.standard_normal((_GRID.n_radial, _GRID.n_angular))
     a, b = 2.3, -1.7
 
-    lhs = forward_pft(f=a * f1 + b * f2, grid=_GRID)
-    rhs = a * forward_pft(f=f1, grid=_GRID) + b * forward_pft(f=f2, grid=_GRID)
+    lhs = BesselZeroPlan(grid=_GRID).kspace_from_image(values=a * f1 + b * f2)
+    rhs = a * BesselZeroPlan(grid=_GRID).kspace_from_image(
+        values=f1
+    ) + b * BesselZeroPlan(grid=_GRID).kspace_from_image(values=f2)
     np.testing.assert_allclose(lhs, rhs, rtol=1e-10, atol=1e-10)
 
 
@@ -330,7 +340,7 @@ def test_forward_pft_of_a_circularly_symmetric_signal_is_a_bare_hankel_transform
     function that does not depend on angle, so the entire DFT/DHT/IDFT
     chain collapses to a single order-0 Hankel transform, scaled by
     ``2*pi`` -- the harmonic-0 term's own scale factor
-    (``pypft.transform.scaled_hankel``) -- constant across every angular
+    (``pypft.bessel_zero.scaled_hankel``) -- constant across every angular
     column of the output. This is the PFT's analogue of the classical
     continuous 2-D Fourier transform's "mean"/DC term.
     """
@@ -340,7 +350,7 @@ def test_forward_pft_of_a_circularly_symmetric_signal_is_a_bare_hankel_transform
         array=radial_profile[:, np.newaxis], shape=(_GRID.n_radial, _GRID.n_angular)
     )
 
-    F = forward_pft(f=f, grid=_GRID)
+    F = BesselZeroPlan(grid=_GRID).kspace_from_image(values=f)
     expected_column = 2.0 * np.pi * hankel_transform(f=radial_profile, n=0, R=_GRID.R)
     np.testing.assert_allclose(
         F,
@@ -353,7 +363,7 @@ def test_forward_pft_of_a_circularly_symmetric_signal_is_a_bare_hankel_transform
 def test_forward_pft_rotation_equivariance():
     """Rotating the frequency domain by ``q0`` is equivalent to rotating the space domain (Eq. 75).
 
-    ``inverse_pft`` of a circularly-shifted spectrum equals the
+    ``image_from_kspace`` of a circularly-shifted spectrum equals the
     circularly-shifted space-domain reconstruction, at every shift amount
     including the harmonic-range edges -- a global angular roll is
     invariant to which physical angle is called "index 0", so this alone
@@ -364,11 +374,11 @@ def test_forward_pft_rotation_equivariance():
     F = rng.standard_normal(
         (_GRID.n_radial, _GRID.n_angular)
     ) + 1j * rng.standard_normal((_GRID.n_radial, _GRID.n_angular))
-    f = inverse_pft(F=F, grid=_GRID)
+    f = BesselZeroPlan(grid=_GRID).image_from_kspace(values=F)
 
     for shift in range(_GRID.n_angular):
-        lhs = inverse_pft(
-            F=np.roll(a=F, shift=shift, axis=PolarAxis.ANGULAR), grid=_GRID
+        lhs = BesselZeroPlan(grid=_GRID).image_from_kspace(
+            values=np.roll(a=F, shift=shift, axis=PolarAxis.ANGULAR)
         )
         rhs = np.roll(a=f, shift=shift, axis=PolarAxis.ANGULAR)
         np.testing.assert_allclose(lhs, rhs, rtol=1e-9, atol=1e-9)
@@ -381,7 +391,7 @@ def test_forward_pft_angular_spectrum_has_twisted_conjugate_symmetry():
     the angular DFT and the angular IDFT -- the ordinary real-DFT conjugate
     symmetry (``f_{-n} == conj(f_n)``), carried through
     ``scaled_hankel``'s real-valued kernel and its own negative-order sign
-    relation (``pypft.transform``'s own ``Y^{(-n)N} = (-1)^n * Y^{nN}``).
+    relation (``pypft.bessel_zero.transform``'s own ``Y^{(-n)N} = (-1)^n * Y^{nN}``).
     This ``(-1)^n`` twist means the *physical* frequency-domain array
     ``F(rho, phi)`` itself is not simply conjugate symmetric in ``phi``, as
     already documented for the Gaussian oracle (``tests/test_transform.py``,

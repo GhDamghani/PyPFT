@@ -12,7 +12,7 @@ grid with a stated margin:
   non-zero harmonic ``+-1``, although the DHT of the exact harmonic-0 samples is
   accurate to rounding error.
 - Per-spoke interpolation: interpolating uniform radii along each spoke onto
-  ``grid.r`` gives the same ``forward_pft`` result as sampling on the grid.
+  ``grid.r`` gives the same ``kspace_from_image`` result as sampling on the grid.
 - The average dB error hides the error: a case with a very low ``E_avg`` whose
   relative L2 error exceeds the size of the transform itself.
 """
@@ -22,17 +22,21 @@ import pytest
 from scipy.interpolate import CubicSpline
 from scipy.special import jn_zeros
 
+from pypft.bessel_zero.grid import (
+    BesselZeroGrid,
+)
+from pypft.bessel_zero.plan import (
+    BesselZeroPlan,
+)
 from pypft.dft import angular_dft
 from pypft.dht import hankel_transform
-from pypft.grid import PolarGrid
-from pypft.transform import forward_pft
 
 # ======================================================================================
 # Shared grid, test functions and error measures
 # ======================================================================================
 
 #: A small grid on which every effect below is clearly measurable.
-_GRID = PolarGrid(n_radial=64, n_angular=15, R=10.0)
+_GRID = BesselZeroGrid(n_radial=64, n_angular=15, R=10.0)
 
 #: The center of the off-center Gaussian.
 _CENTER = (2.0, -1.0)
@@ -80,11 +84,11 @@ def _gaussian_transform(
     return np.pi * np.exp(-(rho**2) / 4) * np.exp(-1j * phase)
 
 
-def _on_grid_samples(grid: PolarGrid, center: tuple[float, float]) -> np.ndarray:
+def _on_grid_samples(grid: BesselZeroGrid, center: tuple[float, float]) -> np.ndarray:
     """Sample ``_gaussian`` on ``grid``, in PyPFT's ``(radial, angular)`` layout.
 
     :param grid: The grid to sample on.
-    :type grid: PolarGrid
+    :type grid: BesselZeroGrid
     :param center: The ``(x, y)`` center of the Gaussian.
     :type center: tuple[float, float]
     :returns: An ``(n_radial, n_angular)`` complex array.
@@ -94,11 +98,11 @@ def _on_grid_samples(grid: PolarGrid, center: tuple[float, float]) -> np.ndarray
     return _gaussian(r=grid.r.T, theta=grid.theta[np.newaxis, :], center=center) + 0j
 
 
-def _exact_transform(grid: PolarGrid, center: tuple[float, float]) -> np.ndarray:
+def _exact_transform(grid: BesselZeroGrid, center: tuple[float, float]) -> np.ndarray:
     """Evaluate ``_gaussian_transform`` on ``grid``'s frequency points.
 
     :param grid: The grid to evaluate on.
-    :type grid: PolarGrid
+    :type grid: BesselZeroGrid
     :param center: The ``(x, y)`` center of the Gaussian.
     :type center: tuple[float, float]
     :returns: An ``(n_radial, n_angular)`` complex array.
@@ -223,8 +227,8 @@ def test_dht_of_the_exact_harmonic_zero_samples_is_accurate() -> None:
 # Interpolating uniform radii along each spoke
 # ======================================================================================
 
-#: Measured relative L2 difference, on ``_GRID``, between ``forward_pft`` of the
-#: spline-interpolated samples and ``forward_pft`` of the on-grid samples: 4.2e-6
+#: Measured relative L2 difference, on ``_GRID``, between ``kspace_from_image`` of the
+#: spline-interpolated samples and ``kspace_from_image`` of the on-grid samples: 4.2e-6
 #: off-center (1.1e-5 centered). Allowed here with a margin of ~10x over the larger.
 _INTERPOLATION_RTOL = 1e-4
 
@@ -245,8 +249,12 @@ def test_per_spoke_interpolation_matches_on_grid_sampling(
         ],
         axis=1,
     )
-    from_uniform = forward_pft(f=interpolated + 0j, grid=_GRID)
-    on_grid = forward_pft(f=_on_grid_samples(grid=_GRID, center=center), grid=_GRID)
+    from_uniform = BesselZeroPlan(grid=_GRID).kspace_from_image(
+        values=interpolated + 0j
+    )
+    on_grid = BesselZeroPlan(grid=_GRID).kspace_from_image(
+        values=_on_grid_samples(grid=_GRID, center=center)
+    )
     assert _relative_l2(approximation=from_uniform, exact=on_grid) < (
         _INTERPOLATION_RTOL
     )
@@ -258,7 +266,7 @@ def test_per_spoke_interpolation_matches_on_grid_sampling(
 
 #: An off-center Gaussian on a grid with many spokes and a small ``R``. Measured:
 #: ``E_avg`` -94.5 dB, relative L2 error 2.14.
-_HIDDEN_ERROR_GRID = PolarGrid(n_radial=64, n_angular=31, R=5.0)
+_HIDDEN_ERROR_GRID = BesselZeroGrid(n_radial=64, n_angular=31, R=5.0)
 
 #: The ``E_avg`` the case must stay below: far better than the -60 dB forward
 #: accuracy gate of ``tests/test_transform.py``, with a 14.5 dB margin to the
@@ -272,9 +280,8 @@ _HIDDEN_ERROR_MIN_RELATIVE_L2 = 1.0
 
 def test_average_db_error_cannot_certify_accuracy() -> None:
     """``E_avg`` far below -60 dB coexists with a relative L2 error above 100%."""
-    computed = forward_pft(
-        f=_on_grid_samples(grid=_HIDDEN_ERROR_GRID, center=_CENTER),
-        grid=_HIDDEN_ERROR_GRID,
+    computed = BesselZeroPlan(grid=_HIDDEN_ERROR_GRID).kspace_from_image(
+        values=_on_grid_samples(grid=_HIDDEN_ERROR_GRID, center=_CENTER)
     )
     exact = _exact_transform(grid=_HIDDEN_ERROR_GRID, center=_CENTER)
     assert _mean_db(approximation=computed, exact=exact) < _HIDDEN_ERROR_MAX_DB

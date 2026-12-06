@@ -11,5 +11,5 @@ or add it to a `uv <https://docs.astral.sh/uv/>`_ project::
 
 PyPFT supports Python 3.12, 3.13, and 3.14. The first notebook in :doc:`tutorials`
 covers other setups (virtual environments, conda, installing from a clone) and then
-runs the whole pipeline once: building a ``PolarGrid``, sampling an image on it,
+runs the whole pipeline once: building a ``BesselZeroGrid``, sampling an image on it,
 transforming it forward and back, and plotting the result.
