@@ -26,6 +26,7 @@ from pypft.transform import (
 )
 
 from .fixtures import gaussian_F, gaussian_f, shepp_logan_phantom
+from .strategies import over_strategies
 
 _R = 40.0
 
@@ -276,7 +277,7 @@ def test_any_other_rank_raises_naming_sample_and_batch(transform, argument, shap
         transform(**{argument: np.zeros(shape=shape)}, grid=_BATCH_GRID)
 
 
-@pytest.mark.parametrize("implementation", list(PFTImplementation))
+@over_strategies(PFTImplementation)
 def test_scaled_hankel_implementations_agree_on_a_single_sample(implementation):
     """``HARMONIC_LOOP`` and ``STACKED_KERNEL`` compute the exact same result."""
     rng = np.random.default_rng(13)
@@ -303,7 +304,7 @@ def test_scaled_hankel_implementations_agree_on_a_single_sample(implementation):
     np.testing.assert_allclose(result, reference, rtol=1e-10, atol=1e-10)
 
 
-@pytest.mark.parametrize("implementation", list(PFTImplementation))
+@over_strategies(PFTImplementation)
 def test_scaled_hankel_implementations_agree_on_a_batch(implementation):
     """The two implementations also agree on a batch of samples."""
     rng = np.random.default_rng(14)
@@ -355,7 +356,7 @@ def _random_flexible_values(rng: np.random.Generator) -> np.ndarray:
 
 
 @pytest.mark.parametrize("direction", list(Direction))
-@pytest.mark.parametrize("implementation", list(PFTImplementation))
+@over_strategies(PFTImplementation)
 def test_scaled_hankel_gives_the_same_result_in_any_axis_layout(
     implementation, direction
 ):
