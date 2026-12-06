@@ -160,6 +160,7 @@ Tests live under `tests/`, mirroring the package layout of `src/pypft/` (e.g. `t
 - **Every implementation is tested.** An algorithm with several implementations names them in an enum (`DHTImplementation`, `DFTImplementation`, `PFTImplementation`); its tests run over every member through `tests/strategies.py` (`over_strategies` for one test, `strategy_fixture` for a suite's `implementation` fixture), so a new implementation inherits every test and a failure names it.
 - **Oracles live in `tests/oracles/`.** An independent reference implementation used only by tests (such as `bessel_zero_kernel.py`, the PFT built as one explicit matrix) belongs there, never in `src/`.
 - **Slow tests are marked.** A test that takes more than about a second gets `@pytest.mark.slow`; plain `uv run pytest` skips it, and CI's "Slow tests" job runs it.
+- **Expensive references are stored, not recomputed.** An oracle output, measured error or fit point that costs more than the test using it lives in `tests/regression/` as a JSON file written by `uv run python scripts/make_regression_fixtures.py` (`--check` compares without writing). Fast tests read it through `tests/fixture_store.py`; one slow test per family recomputes it and must match. Regenerate only when the mathematics deliberately changes, in its own commit.
 
 ## Conventions
 

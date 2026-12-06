@@ -108,6 +108,18 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
   `pipeline_light.svg`/`pipeline_dark.svg` (one per GitHub theme, picked by `<picture>`). `README.md`
   references them by `raw.githubusercontent.com/.../main/...` URLs so they also render on PyPI;
   re-run and commit the images when a figure's code changes. Not part of the gate.
+- Regenerate the regression fixtures: `uv run python scripts/make_regression_fixtures.py
+  [--check] [--family NAME ...]` writes `tests/regression/*.json` (decision A12: an expensive
+  reference is computed once and stored). Four families, each a `compute_*` function in the
+  script and one file with its inputs, the producing `pypft` version and its values:
+  `forward_errors` (Gaussian dB errors over eight grids up to 64x766), `kernel_oracle`
+  (`tests/oracles`' kernel matrix applied to a seeded input at 32x12), `adequacy_fit_points`
+  (`check_adequacy`'s nine relative L2 points) and `maze_uniform_difference`. Tests read them
+  via `tests/fixture_store.py` (imports the script with `importlib`, which itself puts the repo
+  root on `sys.path` to import `tests.fixtures`/`tests.oracles`); fast tests compare current
+  output on cheap inputs, and `tests/test_regression_fixtures.py`'s slow test recomputes every
+  family (~2.5 min, mostly the adequacy points). `--check` exits 1 on a mismatch. Regenerate only
+  when the math deliberately changes, in its own commit. Not part of the gate.
 - Regenerate the maze test fixture: `uv run python scripts/make_maze.py` (defaults `--rings 8`,
   `--inner-sectors 8`, `--seed 0`, `--wall-thickness 0.25`, `--n-radial 576`, `--n-angular 48`, `--radius
   1.0`, `--maze-fraction 0.95`, `--image-size 512`, `--output-dir tests/samples`) — a **circular** maze
