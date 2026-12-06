@@ -1,7 +1,7 @@
 """Tests for the PFT's own analytical properties (Baddour Part I, Mathematics 7(8):698).
 
 These come from the same paper that defines the 2-D DFT-in-polar-coordinates
-kernel ``E^{-}``/``E^{+}`` this package's ``pypft._kernel.kernel_matrix``
+kernel ``E^{-}``/``E^{+}`` the test oracle ``tests.oracles.bessel_zero_kernel.kernel_matrix``
 builds directly (Eqs. 1-3 of the companion PeerJ CS Part II paper -- Part I
 restates the same kernel as its own Eq. 32). Properties that are purely
 about the kernel (orthogonality, the delta pair, the generalized shift, and
@@ -24,12 +24,13 @@ the kernel this package actually uses, is tested below.
 
 import numpy as np
 
-from pypft._kernel import kernel_matrix
 from pypft.axes import PolarAxis
 from pypft.dft import angular_dft, harmonics
 from pypft.dht import hankel_transform
 from pypft.grid import PolarGrid
 from pypft.transform import Direction, forward_pft, inverse_pft, scaled_hankel
+
+from .oracles.bessel_zero_kernel import kernel_matrix
 
 #: Small enough to keep the O(n_radial**2 * n_angular**3) explicit kernel
 #: fast to build, while spanning several distinct harmonic orders (0-2).

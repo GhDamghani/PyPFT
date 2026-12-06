@@ -17,15 +17,11 @@ Building this ``(n_radial*n_angular, n_radial*n_angular)`` matrix costs
 ``O(n_angular * n_radial**2)`` to assemble and touches every one of its
 ``O((n_radial*n_angular)**2)`` entries -- quartic in a single grid
 dimension -- which is exactly why ``forward_pft``/``inverse_pft`` never
-build it: this module exists purely as a from-scratch, independent oracle
-for testing that composition against, not as a faster or more convenient
-public entry point (hence the leading underscore -- unlike ``pypft.dft``,
-this is not meant for everyday use, only for verification).
+build it: it is a from-scratch, independent oracle for testing that
+composition against, and lives with the tests rather than in the package.
 
 Deliberately not a ``DHTImplementation``-style enum of interchangeable
-strategies: there is exactly one way to build this matrix, so a Strategy
-pattern would add indirection without a second implementation to justify
-it.
+strategies: there is exactly one way to build this matrix.
 """
 
 import numpy as np
