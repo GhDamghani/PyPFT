@@ -1,0 +1,54 @@
+{
+ "family": "adequacy_fit_points",
+ "pypft_version": "0.15.0",
+ "inputs": {
+  "R": 40.0
+ },
+ "values": [
+  {
+   "n_angular": 15,
+   "n_radial": 383,
+   "relative_l2": 0.24224185297751602
+  },
+  {
+   "n_angular": 15,
+   "n_radial": 767,
+   "relative_l2": 0.12613198872199333
+  },
+  {
+   "n_angular": 15,
+   "n_radial": 1535,
+   "relative_l2": 0.07841017155749405
+  },
+  {
+   "n_angular": 32,
+   "n_radial": 383,
+   "relative_l2": 0.4343086972575983
+  },
+  {
+   "n_angular": 32,
+   "n_radial": 767,
+   "relative_l2": 0.24773395600931455
+  },
+  {
+   "n_angular": 32,
+   "n_radial": 1535,
+   "relative_l2": 0.16193366078974689
+  },
+  {
+   "n_angular": 64,
+   "n_radial": 383,
+   "relative_l2": 0.6438555974479008
+  },
+  {
+   "n_angular": 64,
+   "n_radial": 767,
+   "relative_l2": 0.42649652779585784
+  },
+  {
+   "n_angular": 64,
+   "n_radial": 1535,
+   "relative_l2": 0.30518019944428737
+  }
+ ]
+}

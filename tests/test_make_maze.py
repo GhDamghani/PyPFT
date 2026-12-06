@@ -13,6 +13,8 @@ import pypft
 from pypft.dft import harmonics
 from pypft.grid import AdequacyWarning
 
+from .fixture_store import load_fixture
+
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _SCRIPT_PATH = _REPO_ROOT / "scripts" / "make_maze.py"
 _SAMPLES_DIR = _REPO_ROOT / "tests" / "samples"
@@ -306,29 +308,27 @@ def test_defaults_reproduce_committed_fixture(tmp_path: Path) -> None:
     assert (tmp_path / make_maze.CARTESIAN_FILENAME).is_file()
 
 
-#: Measured relative L2 difference between ``forward_pft`` of the resampled uniform
-#: fixture and ``forward_pft`` of the on-grid fixture: 7.8e-3 (7.0e-2 between the
-#: two spatial arrays themselves). The walls are discontinuous, so a cubic spline
-#: rings at every wall a spoke crosses; that, not the transform, is the difference.
-#: Allowed here with a margin of ~2.6x.
+#: Allowed relative L2 difference between ``forward_pft`` of the resampled uniform
+#: fixture and ``forward_pft`` of the on-grid fixture. The walls are discontinuous, so
+#: a cubic spline rings at every wall a spoke crosses; that, not the transform, is
+#: the difference (7.0e-2 between the two spatial arrays themselves). The measured
+#: value is stored in ``tests/regression/maze_uniform_difference.json`` (7.8e-3) and
+#: recomputed in the slow tier; this allows a margin of ~2.6x.
 _UNIFORM_FIXTURE_RTOL = 2e-2
 
 
 def test_resampled_uniform_fixture_transforms_like_the_on_grid_fixture() -> None:
-    on_grid = np.asarray(Image.open(_SAMPLES_DIR / make_maze.POLAR_FILENAME))
-    uniform = np.asarray(Image.open(_SAMPLES_DIR / make_maze.UNIFORM_POLAR_FILENAME))
-    grid = pypft.PolarGrid(
-        n_radial=make_maze.DEFAULT_N_RADIAL,
-        n_angular=make_maze.DEFAULT_N_ANGULAR,
-        R=make_maze.DEFAULT_RADIUS,
-    )
-    resampled = pypft.resample_uniform_polar(
-        values=uniform, grid=grid, radius=make_maze.DEFAULT_RADIUS
-    )
-    from_uniform = pypft.forward_pft(f=resampled + 0j, grid=grid)
-    from_grid = pypft.forward_pft(f=on_grid + 0j, grid=grid)
-    difference = np.linalg.norm(from_uniform - from_grid) / np.linalg.norm(from_grid)
-    assert difference < _UNIFORM_FIXTURE_RTOL
+    stored = load_fixture("maze_uniform_difference")
+    assert stored["inputs"]["grid"] == {
+        "n_radial": make_maze.DEFAULT_N_RADIAL,
+        "n_angular": make_maze.DEFAULT_N_ANGULAR,
+        "R": make_maze.DEFAULT_RADIUS,
+    }
+    assert stored["inputs"]["files"] == [
+        make_maze.POLAR_FILENAME,
+        make_maze.UNIFORM_POLAR_FILENAME,
+    ]
+    assert stored["values"]["relative_l2"] < _UNIFORM_FIXTURE_RTOL
 
 
 # ========================================================================================
