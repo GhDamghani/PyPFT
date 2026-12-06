@@ -20,13 +20,14 @@ strategy implementations, accepting a single `(radial, angular)` sample or a `(r
 batch of them),
 `src/pypft/domains.py` (`PolarDomain`/`BaseSignal`, the typed legal-move shell over `transform.py`'s numerics),
 `src/pypft/ring.py` (the ring-consistent route, the accurate but only approximately invertible alternative
-to the exact path), `src/pypft/_kernel.py` (a private, from-scratch `O(N**4)` oracle reproducing `forward_pft`/`inverse_pft`,
-used only by `tests/test_kernel.py`), `src/pypft/acquisition/` (experimental radial k-space
+to the exact path), `src/pypft/acquisition/` (experimental radial k-space
 converted into PyPFT's uniform polar layout: per-array-layout readers, a selection of a single sample or a
 batch), `src/pypft/samples/` (downloads test samples
 too large to commit from their public sources), `src/pypft/viz.py` (`plot_signal`/`BaseSignal.plot`,
 `render_cartesian`, and `forward_pft_traced`/`inverse_pft_traced` -- `Axes`/`Figure`-based visualization,
-never writing to disk), analytical-property test suites for both transforms
+never writing to disk), `tests/oracles/` (independent test-only references, e.g. `bessel_zero_kernel.py`, a from-scratch
+`O(N**4)` oracle reproducing `forward_pft`/`inverse_pft`), `tests/strategies.py` (parametrization over
+every implementation of an algorithm), analytical-property test suites for both transforms
 (`tests/dht/test_kernel_properties.py`, `tests/test_transform_properties.py`), and a Sphinx docs skeleton
 (`docs/`) with ten tutorial notebooks. The only command-line entry point is `python -m pypft.samples` (no
 console script). Do not
@@ -59,8 +60,9 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
   changes frequently right now.
 - Run the test suite: `uv run pytest` (tests live under `tests/`, mirroring `src/pypft/`'s package layout —
   e.g. `tests/dht/` for `src/pypft/dht/`; top-level modules like `axes.py`/`geometry.py`/`grid.py`
-  have their tests directly under `tests/`). This also executes and checks every tutorial notebook under
-  `notebooks/` via `nbmake`.
+  have their tests directly under `tests/`). Tests marked `@pytest.mark.slow` (more than about a second)
+  are excluded by `addopts = "-m 'not slow'"`; `uv run pytest -m slow` runs only them. Notebooks run
+  through `./scripts/Test-Notebooks.ps1` (`pytest --nbmake notebooks/`) and the docs build, not here.
 - Run a single test: `uv run pytest tests/path/to/test_file.py::test_name`
 - Build the package: `uv build`
 - Build the docs: `uv run sphinx-build -W docs docs/_build` (warnings fail the build; `docs/_build/`,
@@ -74,12 +76,12 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
   `flake8-docstrings`), `uv run pyright`, `uv run vulture src scripts`.
 - Run the whole quality gate at once (what CI runs): `./scripts/Invoke-QualityGate.ps1` — fetching
   missing test samples (`python -m pypft.samples --directory tests/samples --cache-directory
-  .local_files/samples`), pytest, the
-  notebook suite (`./scripts/Test-Notebooks.ps1`, `uv run pytest --nbmake notebooks/`), black `--check`,
-  isort `--check-only`, flake8, pyright, vulture, `sphinx-build -W`, `uv build`, in that order, stopping at
-  the first failure. `Test-Notebooks.ps1` is still a separate, standalone script (useful on its own when
-  only notebooks changed), just also invoked as one step of the main gate rather than only by CI calling it
-  a second time.
+  .local_files/samples`), pytest (fast tier), black `--check`, isort `--check-only`, flake8, pyright,
+  vulture, `sphinx-build -W`, `uv build`, in that order, stopping at the first failure. There is no
+  `nbmake` step: the docs build executes every notebook with `nb_execution_raise_on_error = True`. Its
+  `cache` mode re-executes only notebooks whose content changed, so after a `src/` change run
+  `./scripts/Test-Notebooks.ps1` (standalone; `tests.yml` runs it on every leg) or clear
+  `docs/.jupyter_cache/`. The slow tier is not in the gate.
 - Benchmark the DHT/DFT/PFT-batching implementations: `uv run python benchmarks/run_dht_benchmarks.py` /
   `uv run python benchmarks/run_dft_benchmarks.py` / `uv run python benchmarks/run_pft_benchmarks.py` —
   none are part of `uv run pytest` (they live outside `testpaths`), since they're dev tooling, not a
@@ -159,7 +161,7 @@ Two workflows, both `ubuntu-latest` only, `shell: pwsh`, on every pull request a
 
 - `.github/workflows/ci.yml` (**quality gate**): one job on the development setup -- `setup-uv` with no
   `python-version`, so uv reads `.python-version` (3.12), `uv sync` to the dependency floors, then
-  `scripts/Invoke-QualityGate.ps1` (which runs `scripts/Test-Notebooks.ps1` as one of its own steps).
+  `scripts/Invoke-QualityGate.ps1`.
   Both workflows restore the downloaded test samples with `actions/cache` (key: a hash of
   `src/pypft/samples/**`), so the ~230 MB MD-CNN source is downloaded again only when that module
   changes.
@@ -167,6 +169,8 @@ Two workflows, both `ubuntu-latest` only, `shell: pwsh`, on every pull request a
   via `scripts/Get-PythonVersions.ps1`, then a Python × `{minimum, latest}` matrix (`UV_PYTHON` per leg):
   `uv sync`, `python -m pypft.samples --directory tests/samples`, on `latest` `uv pip install --no-config --upgrade <runtime deps>`, then
   `uv run --no-sync pytest` and `scripts/Test-Notebooks.ps1 -NoSync` (`--no-sync` keeps the upgrade).
+  A `slow-tests` job ("Slow tests (development Python, minimum dependencies)") runs
+  `uv run pytest -m slow --durations=0` once on the development setup.
   `Invoke-QualityGate.ps1 -NoSync` still exists for running the whole gate on latest locally.
 
 A third workflow, `.github/workflows/publish.yml`, runs only when a GitHub Release is published:
@@ -174,7 +178,7 @@ A third workflow, `.github/workflows/publish.yml`, runs only when a GitHub Relea
 clean `uv build` and `twine check --strict`), then upload to PyPI behind the `pypi`
 environment's manual approval, via Trusted Publishing, no stored token.
 
-`tests.yml` ends with a `Tests matrix` job that fails unless every leg passed: the one check the
+`tests.yml` ends with a `Tests matrix` job that fails unless every leg and the slow job passed: the one check the
 rulesets require, whatever the legs are named. `.github/workflows/main-source.yml` ("Source
 branch is develop", `pull_request_target`, checks out nothing) fails a pull request into `main`
 unless its head is `develop` of this repository. `Build-Distribution.ps1 -Tag` also fails unless
@@ -606,19 +610,19 @@ pins the registry's completeness.
   `_RECIPES` to a synthetic dataset file. Tests for this package live in `tests/test_samples.py`, not
   `tests/samples/`, which is the fixture data directory.
 
-## Architecture: the explicit PFT kernel oracle (`src/pypft/_kernel.py`)
+## Architecture: the explicit PFT kernel oracle (`tests/oracles/bessel_zero_kernel.py`)
 
 `kernel_matrix(grid, *, direction)` builds the PFT's combined `E^{-}`/`E^{+}` operator directly from Yao &
 Baddour's own definition (PeerJ CS Part II, Eqs. 1-3) — one `(n_radial, n_radial)` DHT kernel per harmonic
 (via `NaiveDHT._bessel_kernel`, not `pypft.dht`'s cached entry points, to stay independent of the code under
 test) Kronecker-multiplied against that harmonic's `(n_angular, n_angular)` angular phase factor and summed.
 Applying the resulting `(n_radial*n_angular, n_radial*n_angular)` matrix to a raveled input and reshaping
-reproduces `forward_pft`/`inverse_pft` exactly (`tests/test_kernel.py`) — a **stronger** check than the
+reproduces `forward_pft`/`inverse_pft` and every `PFTImplementation` of `scaled_hankel` exactly
+(`tests/oracles/test_bessel_zero_kernel.py`) — a **stronger** check than the
 Gaussian oracle above, since it certifies the FFT-plus-per-harmonic-Hankel composition against the paper's
-direct definition rather than only against a known analytic answer. Deliberately named with a leading
-underscore (unlike `pypft.dft`, which is internal but still unprefixed): building this matrix costs
-`O(n_angular * n_radial**2)` and touches all `O((n_radial*n_angular)**2)` of its entries, so it exists purely
-as a from-scratch test oracle, never as a faster or more convenient public entry point. Sign convention
+direct definition rather than only against a known analytic answer. It lives in `tests/oracles/`, not `src/`:
+building this matrix costs `O(n_angular * n_radial**2)` and touches all `O((n_radial*n_angular)**2)` of its
+entries, so it exists purely as a from-scratch test oracle, never as a public entry point. Sign convention
 matches `scaled_hankel` exactly, including its own `_harmonic_sign` — duplicated here rather than imported,
 so a bug shared between the two modules cannot cancel itself out in the comparison.
 

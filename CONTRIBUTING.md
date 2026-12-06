@@ -83,7 +83,7 @@ To add or upgrade a dependency, don't hand-edit the version pins; use `uv add "<
 - `vulture`, `pytest-vulture`: dead-code detection.
 - `pytest`, `pytest-benchmark`, `pytest-cov`: tests, benchmarks, and coverage.
 - `pre-commit`: runs the commit hooks (`.pre-commit-config.yaml`): notebook stripping (`scripts/strip_notebook.py`) and Markdown table prettifying (`scripts/prettify_markdown_tables.py`).
-- `nbmake`: executes and checks every tutorial notebook as part of the test suite.
+- `nbmake`: executes and checks every tutorial notebook (`scripts/Test-Notebooks.ps1`).
 - `sphinx`, `furo`, `myst-nb`: the documentation build.
 - `notebook`, `ipython`, `ipdb`: interactive work, notebook authoring, and debugging.
 - `pyment`: generates reStructuredText docstring templates from signatures.
@@ -97,10 +97,16 @@ The project does not ship editor configuration. If you use VS Code, these extens
 
 ## Running tests and the quality gate
 
-- Run the whole test suite (this also executes every notebook under `notebooks/` via `nbmake`):
+- Run the test suite (every test except those marked `slow`):
 
   ```bash
   uv run pytest
+  ```
+
+- Run the slow tests, which take seconds each and run in their own CI job:
+
+  ```bash
+  uv run pytest -m slow
   ```
 
 - Run a single test:
@@ -115,7 +121,7 @@ The project does not ship editor configuration. If you use VS Code, these extens
   uv run pytest --nbmake notebooks/
   ```
 
-- Run the full quality gate — the same script CI runs (pytest, the notebook suite, `black --check`, `isort --check-only`, `flake8`, `pyright`, `vulture`, the docs build, and `uv build`, stopping at the first failure):
+- Run the full quality gate — the same script CI runs (pytest, `black --check`, `isort --check-only`, `flake8`, `pyright`, `vulture`, the docs build, which executes every notebook, and `uv build`, stopping at the first failure):
 
   ```powershell
   ./scripts/Invoke-QualityGate.ps1
@@ -150,6 +156,10 @@ The project does not ship editor configuration. If you use VS Code, these extens
   ```
 
 Tests live under `tests/`, mirroring the package layout of `src/pypft/` (e.g. `tests/dht/` for `src/pypft/dht/`). Warnings are errors in the test suite, so any `warnings.warn` in `src/` needs a matching `pytest.warns` test.
+
+- **Every implementation is tested.** An algorithm with several implementations names them in an enum (`DHTImplementation`, `DFTImplementation`, `PFTImplementation`); its tests run over every member through `tests/strategies.py` (`over_strategies` for one test, `strategy_fixture` for a suite's `implementation` fixture), so a new implementation inherits every test and a failure names it.
+- **Oracles live in `tests/oracles/`.** An independent reference implementation used only by tests (such as `bessel_zero_kernel.py`, the PFT built as one explicit matrix) belongs there, never in `src/`.
+- **Slow tests are marked.** A test that takes more than about a second gets `@pytest.mark.slow`; plain `uv run pytest` skips it, and CI's "Slow tests" job runs it.
 
 ## Conventions
 

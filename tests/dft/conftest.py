@@ -4,7 +4,7 @@ import pytest
 
 from pypft.dft import DFTImplementation
 
-ALL_IMPLEMENTATIONS = tuple(DFTImplementation)
+from ..strategies import strategy_fixture
 
 #: Angular sample counts exercised across the parametrized test suite: one
 #: odd, one even -- both parities are equally valid.
@@ -13,10 +13,8 @@ N_ANGULAR_EVEN = 16
 N_ANGULAR_CASES = (N_ANGULAR_ODD, N_ANGULAR_EVEN)
 
 
-@pytest.fixture(params=ALL_IMPLEMENTATIONS, ids=lambda impl: impl.name)
-def implementation(request: pytest.FixtureRequest) -> DFTImplementation:
-    """Each ``DFTImplementation`` strategy, in turn."""
-    return request.param
+#: Each ``DFTImplementation`` strategy, in turn.
+implementation = strategy_fixture(DFTImplementation)
 
 
 @pytest.fixture(params=N_ANGULAR_CASES, ids=lambda n: f"n_angular={n}")

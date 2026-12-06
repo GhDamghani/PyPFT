@@ -30,21 +30,16 @@ function Invoke-Step {
     }
 }
 
-# Forward -NoSync to the notebook script, which runs its own `uv run`.
-$NotebookCommand = @("pwsh", "-NoProfile", "-File", "scripts/Test-Notebooks.ps1")
-if ($NoSync) {
-    $NotebookCommand += "-NoSync"
-}
-
 # Downloads only the samples tests/samples/ does not hold yet; the sources stay in
 # .local_files/samples/, so a deleted sample is cut again without a download.
 Invoke-Step "test samples" ($UvRun + @("python", "-m", "pypft.samples", "--directory", "tests/samples", "--cache-directory", ".local_files/samples"))
 Invoke-Step "pytest" ($UvRun + @("pytest"))
-Invoke-Step "notebooks (nbmake)" $NotebookCommand
 Invoke-Step "black --check" ($UvRun + @("black", "--check", "src", "tests", "benchmarks", "scripts", "proofs"))
 Invoke-Step "isort --check-only" ($UvRun + @("isort", "--check-only", "src", "tests", "benchmarks", "scripts", "proofs"))
 Invoke-Step "flake8" ($UvRun + @("flake8", "src", "scripts"))
 Invoke-Step "pyright" ($UvRun + @("pyright"))
 Invoke-Step "vulture" ($UvRun + @("vulture", "src", "scripts"))
+# The docs build executes every notebook and fails on any error, so the gate needs no
+# separate nbmake step; scripts/Test-Notebooks.ps1 runs them on their own.
 Invoke-Step "sphinx-build -W" ($UvRun + @("sphinx-build", "-W", "docs", "docs/_build"))
 Invoke-Step "uv build" @("uv", "build")
