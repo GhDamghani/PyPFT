@@ -74,8 +74,9 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
   `flake8-docstrings`), `uv run pyright`, `uv run vulture src scripts`.
 - Run the whole quality gate at once (what CI runs): `./scripts/Invoke-QualityGate.ps1` — fetching
   missing test samples (`python -m pypft.samples --directory tests/samples --cache-directory
-  .local_files/samples`), pytest, the
-  notebook suite (`./scripts/Test-Notebooks.ps1`, `uv run pytest --nbmake notebooks/`), black `--check`,
+  .local_files/samples`), pytest (with the `proofs` group, so `tests/test_proofs.py` runs), the
+  notebook suite (`./scripts/Test-Notebooks.ps1`, `uv run pytest --nbmake notebooks/`), the full proof
+  set (`proofs/run_proofs.py`, ~13 s), black `--check`,
   isort `--check-only`, flake8, pyright, vulture, `sphinx-build -W`, `uv build`, in that order, stopping at
   the first failure. `Test-Notebooks.ps1` is still a separate, standalone script (useful on its own when
   only notebooks changed), just also invoked as one step of the main gate rather than only by CI calling it
@@ -85,6 +86,14 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
   none are part of `uv run pytest` (they live outside `testpaths`), since they're dev tooling, not a
   correctness check. All three write timestamped Markdown reports to the gitignored
   `.local_files/benchmarks/results/`.
+- Run the symbolic proofs: `uv run --group proofs python proofs/run_proofs.py [--fast]`. `proofs/`
+  (tracked, top level, not in the wheel) holds SymPy certificates of the prolate method's identities,
+  importing nothing from `src/pypft`; `proofs/README.md` explains claims, the five proof styles and the
+  five controls (deliberately false claims that must fail). The `proofs` dependency group (`sympy`,
+  `mpmath`) is not in a plain `uv sync`; `tests/test_proofs.py` runs the claims tagged `fast` and is
+  skipped without SymPy (so `tests.yml`'s legs skip it; the gate runs it). Equation numbers come from an
+  optional `proofs/equations.json` the paper build writes. `proofs/` is black/isort
+  formatted but excluded from flake8 and pyright (SymPy's stubs do not type its operators).
 - Regenerate the package's Mermaid class diagram: `uv run python scripts/make_class_diagram.py
   [--output <path>]` — parses `src/pypft` with `ast` (nothing is imported, stdlib only), printing to
   stdout by default. `--no-private` gives the public-API view, `--no-module-functions` the pure-class
