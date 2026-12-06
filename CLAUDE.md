@@ -987,6 +987,13 @@ American spelling (`center`, `toward`). `08_visualization` saves its trace into 
   rationale) belongs in `DESIGN_NOTES.md` at the repo root, referenced by file and section from the code it
   explains — not inlined. A one-off changelog-style note needed only while actively working belongs in a
   scratch file under `.local_files/` (gitignored), never committed into tracked source.
+- **Markdown tables are always prettified**: every pipe table in a tracked `.md` file has its cells
+  padded to the column's widest cell and its delimiter row dashed to the same width (`:` markers kept),
+  the format of the `darkriszty.markdown-table-prettify` VS Code extension. `python
+  scripts/prettify_markdown_tables.py [--check] [paths]` (stdlib only; defaults to every tracked
+  `.md`) does it; the `prettify-markdown-tables` pre-commit hook runs it and
+  `tests/test_markdown_tables.py` enforces it. Tables inside code fences and notebook Markdown cells
+  are not touched. Write or edit a table, then run the script before committing.
 - **Line length**: 88 chars everywhere — `pyproject.toml`'s `[tool.black]`/`[tool.flake8]`, `README.md`,
   and `.vscode/settings.json` (editor rulers, `rewrap.wrappingColumn`) all agree.
 - **Code-sectioning comments**: `# ` + repeated character to fill the line width — `=` for a top-level

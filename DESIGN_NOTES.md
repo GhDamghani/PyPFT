@@ -300,11 +300,11 @@ data starts at frequency 0, so nothing is extrapolated inside the central gap ab
 as accurate as the forward route. `pypft.grid.resample_uniform_polar_frequency` is the exact path's
 counterpart, onto `grid.rho` for `inverse_pft`. Measured against the analytic inverse, relative L2:
 
-| grid (`n_radial`, `n_angular`, `R`) | data | Gaussian | ring, uniform | exact path |
-| ----------------------------------- | ---- | -------- | ------------- | ---------- |
-| 64, 15, 10 | 256 radii to $\rho = 25$, 15 or 64 spokes | $e^{-r^2}$ | 8.2e-8 | 0.34 (on-grid $F$) |
-| 64, 15, 10 | 256 radii to $\rho = 25$, 64 spokes | $e^{-\lvert\mathbf{x} - (2, -1)\rvert^2}$ | 3.3e-2 (4.9e-2 from 15 spokes) | 0.67 (on-grid $F$) |
-| 40, 31, 48 | 64 lines of 128 samples, $\rho \le \pi$ | width 4 at $(6, -3)$ | 2.4e-5 | 0.81 (resampled $F$) |
+| grid (`n_radial`, `n_angular`, `R`) | data                                      | Gaussian                                  | ring, uniform                  | exact path           |
+| ----------------------------------- | ----------------------------------------- | ----------------------------------------- | ------------------------------ | -------------------- |
+| 64, 15, 10                          | 256 radii to $\rho = 25$, 15 or 64 spokes | $e^{-r^2}$                                | 8.2e-8                         | 0.34 (on-grid $F$)   |
+| 64, 15, 10                          | 256 radii to $\rho = 25$, 64 spokes       | $e^{-\lvert\mathbf{x} - (2, -1)\rvert^2}$ | 3.3e-2 (4.9e-2 from 15 spokes) | 0.67 (on-grid $F$)   |
+| 40, 31, 48                          | 64 lines of 128 samples, $\rho \le \pi$   | width 4 at $(6, -3)$                      | 2.4e-5                         | 0.81 (resampled $F$) |
 
 In the last row `resample_uniform_polar_frequency` itself reproduces the analytic transform on
 `grid.rho` to 4.2e-5, so the exact path's 0.81 is its own identification error, not the bridge's. The

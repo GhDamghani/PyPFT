@@ -19,6 +19,14 @@ repos:
         language: system
         types: [jupyter]
         files: ^notebooks/
+      - id: prettify-markdown-tables
+        name: prettify Markdown tables
+        description: >-
+          Pad every pipe table's cells to their column's width, in the format of the
+          markdown-table-prettify editor extension.
+        entry: python scripts/prettify_markdown_tables.py
+        language: system
+        types: [markdown]
       - id: forbid-commit-on-protected-branch
         name: refuse commits and merges on main and develop
         entry: python scripts/forbid_branch.py commit
