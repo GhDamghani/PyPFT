@@ -45,8 +45,9 @@ _FORWARD_MEASURED = [
     (15, 766, -88.37, -14.95),
     (32, 382, -52.05, -0.65),
     (32, 766, -76.76, -7.72),
-    (64, 382, -41.40, 6.93),
-    (64, 766, -65.25, -0.66),
+    # The two largest grids take ~7 s and ~20 s: the slow tier runs them.
+    pytest.param(64, 382, -41.40, 6.93, marks=pytest.mark.slow),
+    pytest.param(64, 766, -65.25, -0.66, marks=pytest.mark.slow),
 ]
 
 

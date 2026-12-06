@@ -169,6 +169,9 @@ min_confidence = 80
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Tests marked slow run only when asked for, with `pytest -m slow` (CI's slow job).
+addopts = "-m 'not slow'"
+markers = ["slow: takes seconds; excluded by default, run with `pytest -m slow`"]
 filterwarnings = [
   "error",
   # matplotlib releases before 3.11 call pyparsing's camelCase API, which

@@ -286,6 +286,7 @@ def _generate_defaults(output_dir: Path) -> None:
         make_maze.main(argv=["--output-dir", str(output_dir)])
 
 
+@pytest.mark.slow
 def test_defaults_reproduce_committed_fixture(tmp_path: Path) -> None:
     _generate_defaults(output_dir=tmp_path)
 
