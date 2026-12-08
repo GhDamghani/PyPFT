@@ -1,0 +1,30 @@
+name: Release version
+
+# Every merge into main is a release: a pull request into main must raise the
+# version and carry its release note. Runs on pull_request_target, so main's copy
+# of this workflow and of the script decides; the pull request's head is fetched
+# as git objects only and none of its code runs.
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  release-version:
+    name: Release version is new
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - run: git fetch --quiet origin "+refs/pull/${{ github.event.pull_request.number }}/head:refs/remotes/pull/head"
+      - run: ./scripts/Test-ReleaseVersion.ps1 -Base "${{ github.event.pull_request.base.sha }}" -Head refs/remotes/pull/head

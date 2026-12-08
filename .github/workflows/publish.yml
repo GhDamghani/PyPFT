@@ -1,16 +1,44 @@
 name: Publish
 
-# Publishing a GitHub Release builds the distribution, then uploads it to PyPI
-# once the `pypi` environment's reviewers approve. The upload uses Trusted
-# Publishing (OIDC): no API token is stored.
+# Every merge into main is a release. A push to main tags the merge commit
+# v<pyproject version>, publishes a GitHub Release with release_notes/<version>.md,
+# builds the distribution, then uploads it to PyPI once the `pypi` environment's
+# reviewers approve. The upload uses Trusted Publishing (OIDC): no API token is
+# stored. One workflow does it all: a release created with GITHUB_TOKEN would not
+# trigger another workflow.
 
 on:
-  release:
-    types: [published]
+  push:
+    branches: [main]
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
 
 jobs:
+  release:
+    name: Create the GitHub Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: pwsh
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/New-GitHubRelease.ps1
+
   build:
     name: Build the distribution
+    needs: release
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -19,9 +47,10 @@ jobs:
       # Full history and tags: Build-Distribution.ps1 checks the tag is on main.
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.release.outputs.tag }}
           fetch-depth: 0
       - uses: astral-sh/setup-uv@v5
-      - run: ./scripts/Build-Distribution.ps1 -Tag "${{ github.event.release.tag_name }}"
+      - run: ./scripts/Build-Distribution.ps1 -Tag "${{ needs.release.outputs.tag }}"
       - uses: actions/upload-artifact@v4
         with:
           name: distribution
