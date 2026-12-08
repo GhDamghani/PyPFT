@@ -185,10 +185,20 @@ Two workflows, both `ubuntu-latest` only, `shell: pwsh`, on every pull request a
   `uv run pytest -m slow --durations=0` once on the development setup.
   `Invoke-QualityGate.ps1 -NoSync` still exists for running the whole gate on latest locally.
 
-A third workflow, `.github/workflows/publish.yml`, runs only when a GitHub Release is published:
-`scripts/Build-Distribution.ps1 -Tag <tag>` (fails unless the tag is `v<pyproject version>`, then a
-clean `uv build` and `twine check --strict`), then upload to PyPI behind the `pypi`
-environment's manual approval, via Trusted Publishing, no stored token.
+**Every merge into `main` is a release.** A pull request into `main` must raise
+`pyproject.toml`'s version above `main`'s, to a version with no tag yet, and carry its release
+note `release_notes/<version>.md` (tracked, top level, outside `docs/` so Sphinx never reads
+it): `.github/workflows/release-version.yml` ("Release version is new", `pull_request_target`,
+checks out the base and fetches the head as git objects only) runs
+`scripts/Test-ReleaseVersion.ps1 -Base <ref> -Head <ref>` (also runnable locally, e.g.
+`-Base origin/main -Head origin/develop`). The version bump and the note land on `develop` in
+one `Bump version to X.Y.Z` PR first. `.github/workflows/publish.yml` runs on every push to
+`main`: `scripts/New-GitHubRelease.ps1` tags the merge commit `v<version>` and publishes the
+GitHub Release with the note (fails if the tag exists), then `scripts/Build-Distribution.ps1
+-Tag <tag>` (fails unless the tag is `v<pyproject version>`, then a clean `uv build` and
+`twine check --strict`), then upload to PyPI behind the `pypi` environment's manual approval,
+via Trusted Publishing, no stored token. It is one workflow because a release created with
+`GITHUB_TOKEN` triggers no other workflow, and the PyPI trusted publisher names `publish.yml`.
 
 `tests.yml` ends with a `Tests matrix` job that fails unless every leg and the slow job passed: the one check the
 rulesets require, whatever the legs are named. `.github/workflows/main-source.yml` ("Source
@@ -213,7 +223,7 @@ push to `main` or `develop`. Implementation details:
   `develop.json`, applied by `.local_files/scripts/Set-BranchProtection.ps1 -Mode
   Apply|Status|Suspend|Resume [-DryRun]` (admin `gh`; creates or updates by name, creates
   `develop` if missing, never changes the default branch). `main`: no bypass actors, PR with 0
-  approvals, merge commit only, required checks quality gate, `Tests matrix`, `Source branch is
+  approvals, merge commit only, required checks quality gate, `Tests matrix`, `Release version is new`, `Source branch is
   develop`. `develop`: the same without the source check. Never add admin-only tooling to the
   tracked tree; keep it under `.local_files/`.
 - `scripts/forbid_branch.py commit|push` (stdlib only), pre-commit hooks installed for
