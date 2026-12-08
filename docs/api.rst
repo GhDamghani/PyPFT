@@ -13,6 +13,12 @@ pypft.methods
 .. automodule:: pypft.methods
    :members:
 
+pypft.backend
+-------------
+
+.. automodule:: pypft.backend
+   :members:
+
 pypft.axes
 ----------
 

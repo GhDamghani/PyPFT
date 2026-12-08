@@ -77,6 +77,15 @@ Documentation = "https://pypft.readthedocs.io"
 Issues = "https://github.com/GhDamghani/PyPFT/issues"
 Source = "https://github.com/GhDamghani/PyPFT"
 
+[project.optional-dependencies]
+# Applying a plan to a CuPy, PyTorch or other array-API array (pypft.backend). The
+# array library itself is the user's choice and is never a dependency. Pure Python,
+# one wheel for every interpreter; the floor is the release the dev environment is
+# held at (constraint-dependencies below) and tested with.
+gpu = [
+  "array-api-compat>=1.9",
+]
+
 [dependency-groups]
 dev = [
     "black>=26.5.1",
@@ -104,6 +113,8 @@ dev = [
     "pillow>=11",
     "pre-commit>=4.0",
     "nbstripout>=0.8",
+    "array-api-compat>=1.9",
+    "array-api-strict>=2.0",
 ]
 proofs = [
     "mpmath>=1.3.0",
@@ -140,6 +151,7 @@ constraint-dependencies = [
   "scipy==1.11.2; python_version < '3.13'",
   "scipy==1.14.1; python_version == '3.13'",
   "scipy==1.16.1; python_version == '3.14'",
+  "array-api-compat==1.9",
 ]
 
 [tool.setuptools]
