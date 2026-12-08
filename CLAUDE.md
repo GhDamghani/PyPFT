@@ -263,6 +263,33 @@ implementation)`), `domains.py`, and `viz.py` (signal wrappers over the generic 
 aliases of the old `PolarGrid`/`forward_pft`/`inverse_pft`/`check_adequacy(grid)` names exist.
 Tests mirror it under `tests/bessel_zero/`.
 
+## Architecture: the array-API seam (`src/pypft/backend.py`)
+
+Plans are built on the CPU in `float64` NumPy (SciPy has no other backend); applying
+them is written against the array API, so it runs in the input's own library and on its
+device. `backend.array_namespace(value)` returns `numpy` itself for a NumPy array
+(nothing optional imported: the CPU path is unchanged, benchmarked against `develop`)
+and `array-api-compat`'s namespace otherwise; `device` (a hashable `Device`, keyed by
+the native device or, for CuPy's unhashable one, its type and `repr`), `type_is_array`,
+`from_numpy` complete it. `array-api-compat` is the optional `gpu` extra (floor `1.9`, pinned in
+`constraint-dependencies`); without it a non-NumPy array raises
+`BackendUnavailableError(ImportError)` naming the extra. Rule inside an apply function:
+`xp.` only, never `np.`, on the input or result. So far only `scaled_hankel`'s
+`STACKED_KERNEL` is written this way (`ARRAY_API_PFT_IMPLEMENTATIONS`): its stack is
+copied per `(grid, direction, namespace, device)` as `complex128` (PyTorch multiplies
+only matching dtypes) by the `lru_cache`d `_stacked_kernel_and_factors_on`;
+`HARMONIC_LOOP` raises `TypeError` for a non-NumPy array. The DFT, the plan and the
+domain chain stay NumPy only. Tests: `tests/backends.py` parametrizes a `library`
+argument over `numpy`, `array_api_strict` (dev dependency, the strict CPU stand-in for
+every other library), `cupy` and `torch` (skipped when not importable);
+`tests/test_backend.py`, `tests/bessel_zero/test_transform_backends.py`.
+`benchmarks/bench_pft.py`'s `test_bench_stacked_kernel_batched_by_library` times each,
+synchronizing the GPU per call (128x31, batch 64: NumPy 3.9 ms, PyTorch/CuPy ~0.9 ms on
+an RTX 5060 Ti); GPU results match NumPy to 8.2e-16 relative. `BACKENDS` lists PyTorch
+before CuPy: on Windows PyTorch's complex CUDA matmul crashes the process if CuPy loaded
+its CUDA libraries first. Neither library is a dependency; to run those tests, install
+them into the venv by hand (`uv sync` removes them).
+
 ## Architecture: the validators module
 
 `src/pypft/utils/` is a real (typed) package, not an implicit namespace package — it has an

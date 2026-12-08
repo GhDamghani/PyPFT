@@ -14,6 +14,9 @@ via ``run_pft_benchmarks.py``, which invokes this file directly with
 ``pytest``.
 """
 
+import importlib
+import importlib.util
+
 import numpy as np
 import pytest
 
@@ -70,3 +73,69 @@ def test_bench_scaled_hankel_batched(benchmark, implementation):
         angular_axis=1,
         implementation=implementation,
     )
+
+
+#: The array libraries ``STACKED_KERNEL``'s array-API path is timed on: NumPy (the
+#: CPU path, unchanged by the seam), ``array_api_strict`` (the seam's overhead on
+#: the CPU), and CuPy/PyTorch when installed.
+#: PyTorch precedes CuPy: see ``tests/backends.py``'s ``BACKENDS``.
+_LIBRARIES = ("numpy", "array_api_strict", "torch", "cupy")
+
+
+def _to_library(values: np.ndarray, library: str):
+    """Copy ``values`` into ``library``, on its default device."""
+    if library == "numpy":
+        return values
+    module = importlib.import_module(library)
+    if library == "torch":
+        device = "cuda" if module.cuda.is_available() else "cpu"
+        return module.asarray(values, device=device)
+    return module.asarray(values)
+
+
+def _synchronizer(library: str):
+    """A function waiting for ``library``'s device to finish its queued work."""
+    if library == "torch":
+        torch = importlib.import_module("torch")
+        if torch.cuda.is_available():
+            return torch.cuda.synchronize
+    if library == "cupy":
+        return importlib.import_module("cupy").cuda.Device().synchronize
+    return lambda: None
+
+
+@pytest.mark.parametrize(
+    "library",
+    [
+        pytest.param(
+            name,
+            marks=pytest.mark.skipif(
+                name != "numpy" and importlib.util.find_spec(name) is None,
+                reason=f"{name} is not installed",
+            ),
+        )
+        for name in _LIBRARIES
+    ],
+)
+def test_bench_stacked_kernel_batched_by_library(benchmark, library):
+    """``STACKED_KERNEL`` on a batch, in each array library.
+
+    A GPU call returns before its kernels finish, so each timed call waits for
+    the device: otherwise only the launch would be timed.
+    """
+    rng = np.random.default_rng(2)
+    values = _to_library(_random_values(rng, batch=BATCH_SIZE), library=library)
+    synchronize = _synchronizer(library)
+
+    def apply():
+        scaled_hankel(
+            values=values,
+            grid=_GRID,
+            direction=Direction.FORWARD,
+            axis=0,
+            angular_axis=1,
+            implementation=PFTImplementation.STACKED_KERNEL,
+        )
+        synchronize()
+
+    benchmark(apply)

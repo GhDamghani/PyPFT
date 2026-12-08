@@ -21,10 +21,12 @@ it names; the plan fixes PyPFT's own ``(radial, angular[, batch])`` layout.
 
 from enum import Enum, auto
 from functools import lru_cache
-from typing import Callable
+from types import ModuleType
+from typing import Any, Callable
 
 import numpy as np
 
+from pypft import backend
 from pypft.axes import (
     DEFAULT_BATCH_AXIS,
     POLAR_SAMPLE_NDIM,
@@ -51,9 +53,11 @@ class Direction(Enum):
 class PFTImplementation(Enum):
     """Selectable strategies for ``scaled_hankel``'s per-harmonic application.
 
-    Both are pure NumPy, differing only in how the harmonic loop itself is
-    carried out -- see ``_scaled_hankel_harmonic_loop``/
-    ``_scaled_hankel_stacked_kernel`` for the two algorithms.
+    They differ only in how the harmonic loop itself is carried out -- see
+    ``_scaled_hankel_harmonic_loop``/``_scaled_hankel_stacked_kernel`` for the
+    two algorithms. ``STACKED_KERNEL`` is written against the array API
+    (``pypft.backend``), so it also applies to a CuPy, PyTorch or other
+    array-API input on that input's own device; ``HARMONIC_LOOP`` is NumPy only.
     """
 
     HARMONIC_LOOP = auto()
@@ -213,8 +217,54 @@ def _stacked_kernel_and_factors(
     return kernels, factors
 
 
+@lru_cache(maxsize=STACKED_KERNEL_CACHE_MAXSIZE)
+def _stacked_kernel_and_factors_on(
+    grid: BesselZeroGrid,
+    direction: Direction,
+    namespace: ModuleType,
+    device: backend.Device,
+) -> tuple[Any, Any]:
+    """Copy ``_stacked_kernel_and_factors``'s stack into a non-NumPy namespace.
+
+    The stack is built once on the CPU and copied to each ``(namespace,
+    device)`` it is applied on, cached like the NumPy stack itself. Both arrays
+    are copied as the namespace's ``complex128``: a library such as PyTorch
+    multiplies only matching dtypes, and the product is complex either way.
+
+    :param grid: The grid the stack is built on.
+    :type grid: pypft.bessel_zero.grid.BesselZeroGrid
+    :param direction: Whether the stack applies the forward or the inverse
+        scaled Hankel transform.
+    :type direction: Direction
+    :param namespace: The target array namespace, from
+        ``pypft.backend.array_namespace``.
+    :type namespace: ModuleType
+    :param device: The target device, from ``pypft.backend.device``.
+    :type device: pypft.backend.Device
+    :returns: The kernel stack and the per-harmonic factors, in ``namespace``
+        on ``device``.
+    :rtype: tuple[Any, Any]
+
+    """
+    kernels, factors = _stacked_kernel_and_factors(grid=grid, direction=direction)
+    return (
+        backend.from_numpy(
+            value=kernels,
+            namespace=namespace,
+            device=device,
+            dtype=namespace.complex128,
+        ),
+        backend.from_numpy(
+            value=factors,
+            namespace=namespace,
+            device=device,
+            dtype=namespace.complex128,
+        ),
+    )
+
+
 def _scaled_hankel_stacked_kernel(
-    values: np.ndarray,
+    values: Any,
     grid: BesselZeroGrid,
     *,
     direction: Direction,
@@ -233,8 +283,13 @@ def _scaled_hankel_stacked_kernel(
     (and every remaining element) at once, instead of
     ``_scaled_hankel_harmonic_loop``'s one Python-level call per harmonic.
 
-    :param values: An array of rank 2 or more; see ``scaled_hankel``.
-    :type values: np.ndarray
+    Every operation on ``values`` goes through its own array namespace
+    (``pypft.backend.array_namespace``): a NumPy input uses the NumPy stack as
+    is, any other input the stack copied to its namespace and device.
+
+    :param values: An array of rank 2 or more, of any array-API library; see
+        ``scaled_hankel``.
+    :type values: Any
     :param grid: The grid whose harmonics, order, and space limit drive the
         per-harmonic transform.
     :type grid: pypft.bessel_zero.grid.BesselZeroGrid
@@ -248,26 +303,42 @@ def _scaled_hankel_stacked_kernel(
         the harmonic samples.
     :type angular_axis: int
     :returns: ``values`` with the scaled Hankel transform applied along
-        ``axis``, every harmonic order at once.
-    :rtype: np.ndarray
+        ``axis``, every harmonic order at once, in ``values``' own namespace and
+        on its device.
+    :rtype: Any
 
     """
-    kernels, factors = _stacked_kernel_and_factors(grid=grid, direction=direction)
-    moved = np.moveaxis(
-        a=values,
-        source=(angular_axis, axis),
-        destination=(_STACK_HARMONIC_AXIS, _STACK_RADIAL_AXIS),
+    xp = backend.array_namespace(value=values)
+    if xp is np:
+        kernels, factors = _stacked_kernel_and_factors(grid=grid, direction=direction)
+    else:
+        kernels, factors = _stacked_kernel_and_factors_on(
+            grid=grid,
+            direction=direction,
+            namespace=xp,
+            device=backend.device(value=values),
+        )
+        values = xp.astype(values, xp.complex128)
+    # Normalized first: the array API's moveaxis takes non-negative axes only on
+    # some libraries.
+    harmonic_axis = angular_axis % values.ndim
+    radial_axis = axis % values.ndim
+    moved = xp.moveaxis(
+        values,
+        (harmonic_axis, radial_axis),
+        (_STACK_HARMONIC_AXIS, _STACK_RADIAL_AXIS),
     )
     # Every remaining axis becomes one trailing column axis -- of length 1 when
     # there is none -- so a single matmul serves any rank.
-    columns = moved.reshape(moved.shape[:_STACK_NDIM] + (-1,))
+    moved_shape = tuple(moved.shape)
+    columns = xp.reshape(moved, moved_shape[:_STACK_NDIM] + (-1,))
     # (n_angular, n_radial, n_radial) @ (n_angular, n_radial, columns)
-    applied = (kernels @ columns) * factors[:, np.newaxis, np.newaxis]
-    applied = applied.reshape(moved.shape)
-    return np.moveaxis(
-        a=applied,
-        source=(_STACK_HARMONIC_AXIS, _STACK_RADIAL_AXIS),
-        destination=(angular_axis, axis),
+    applied = (kernels @ columns) * factors[:, None, None]
+    applied = xp.reshape(applied, moved_shape)
+    return xp.moveaxis(
+        applied,
+        (_STACK_HARMONIC_AXIS, _STACK_RADIAL_AXIS),
+        (harmonic_axis, radial_axis),
     )
 
 
@@ -275,6 +346,12 @@ _PFT_IMPLEMENTATIONS: dict[PFTImplementation, Callable[..., np.ndarray]] = {
     PFTImplementation.HARMONIC_LOOP: _scaled_hankel_harmonic_loop,
     PFTImplementation.STACKED_KERNEL: _scaled_hankel_stacked_kernel,
 }
+
+#: The implementations written against the array API (``pypft.backend``), which
+#: accept an array of any array-API library rather than NumPy only.
+ARRAY_API_PFT_IMPLEMENTATIONS: frozenset[PFTImplementation] = frozenset(
+    {PFTImplementation.STACKED_KERNEL}
+)
 
 DEFAULT_PFT_IMPLEMENTATION: PFTImplementation = PFTImplementation.STACKED_KERNEL
 """The implementation used when ``implementation`` is not given explicitly.
@@ -294,13 +371,11 @@ every benchmark, rather than removed.
 """
 
 
-def _validate_scaled_hankel_axes(
-    values: np.ndarray, axis: int, angular_axis: int
-) -> None:
+def _validate_scaled_hankel_axes(values: Any, axis: int, angular_axis: int) -> None:
     """Validate ``scaled_hankel``'s two axis arguments together.
 
     :param values: The array ``axis``/``angular_axis`` index into.
-    :type values: np.ndarray
+    :type values: Any
     :param axis: The radial axis.
     :type axis: int
     :param angular_axis: The angular (harmonic) axis.
@@ -322,7 +397,7 @@ def _validate_scaled_hankel_axes(
 
 
 def scaled_hankel(
-    values: np.ndarray,
+    values: Any,
     grid: BesselZeroGrid,
     *,
     direction: Direction,
@@ -353,8 +428,10 @@ def scaled_hankel(
     :param values: An array of rank 2 or more with one axis of length
         ``grid.n_radial`` (the radial axis, named by ``axis``) and another of
         length ``grid.n_angular`` (named by ``angular_axis``); every other axis
-        is carried along unchanged.
-    :type values: np.ndarray
+        is carried along unchanged. A NumPy array for either implementation;
+        with ``STACKED_KERNEL``, an array of any array-API library
+        (``pypft.backend``), transformed in that library on its own device.
+    :type values: Any
     :param grid: The grid whose harmonics, order, and space limit drive the
         per-harmonic transform.
     :type grid: pypft.bessel_zero.grid.BesselZeroGrid
@@ -368,14 +445,17 @@ def scaled_hankel(
     :param implementation: The strategy used to carry out the per-harmonic loop.
     :type implementation: PFTImplementation
     :returns: ``values`` with the scaled Hankel transform applied along
-        ``axis``, one harmonic order at a time.
-    :rtype: np.ndarray
-    :raises TypeError: If any argument has the wrong type.
+        ``axis``, one harmonic order at a time, in ``values``' own array library.
+    :rtype: Any
+    :raises TypeError: If any argument has the wrong type, including a
+        non-NumPy array with ``HARMONIC_LOOP``.
     :raises ValueError: If any argument has an invalid value -- including a rank
         below 2, since ``axis`` and ``angular_axis`` must name different axes.
+    :raises pypft.backend.BackendUnavailableError: If ``values`` is not a NumPy
+        array and ``array-api-compat`` is not installed.
 
     """
-    NumpyValidator.type_is_ndarray(value=values)
+    backend.type_is_array(value=values)
     NumpyValidator.value_is_at_least_1d(value=values)
     _type_is_bessel_zero_grid(value=grid)
     EnumValidator.type_is_enum(value=direction)
@@ -384,6 +464,16 @@ def scaled_hankel(
     EnumValidator.value_is_enum_member(
         value=implementation, enum_class=PFTImplementation
     )
+    if (
+        not backend.is_numpy_array(value=values)
+        and implementation not in ARRAY_API_PFT_IMPLEMENTATIONS
+    ):
+        raise TypeError(
+            f"{implementation.name} accepts a numpy.ndarray only, got "
+            f"{type(values).__name__}; "
+            f"{', '.join(member.name for member in ARRAY_API_PFT_IMPLEMENTATIONS)} "
+            "accepts any array-API array"
+        )
     _validate_scaled_hankel_axes(values=values, axis=axis, angular_axis=angular_axis)
     NumpyValidator.value1_axis_length_matches_value2(
         value1=values, axis1=angular_axis, value2=grid.harmonics, axis2=0

@@ -57,7 +57,9 @@ Each step of the Bessel-zero method can be called on its own, and typed signal o
 pip install pypft
 ```
 
-PyPFT supports CPython 3.12, 3.13 and 3.14 on Windows, macOS and Linux.
+PyPFT supports CPython 3.12, 3.13 and 3.14 on Windows, macOS and Linux. To apply the
+Bessel-zero method's radial step to CuPy or PyTorch arrays on their own device, install
+the `gpu` extra (`pip install "pypft[gpu]"`) next to the array library of your choice.
 
 ## Quickstart
 
