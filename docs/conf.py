@@ -25,8 +25,9 @@ html_theme = "furo"
 
 # Tracked notebooks are stripped of their outputs, so the docs build executes them
 # to render their figures. `cache` re-executes only notebooks whose code changed
-# (jupyter-cache, in `docs/.jupyter_cache/`). `09_experimental_data` needs the
-# downloaded MD-CNN sample (`python -m pypft.samples --directory tests/samples`).
+# (jupyter-cache, in `docs/.jupyter_cache/`). `03_experimental_data` and
+# `bz_06_measured_kspace` need the downloaded MD-CNN sample
+# (`python -m pypft.samples --directory tests/samples`).
 nb_execution_mode = "cache"
 nb_execution_timeout = 600
 nb_execution_raise_on_error = True
