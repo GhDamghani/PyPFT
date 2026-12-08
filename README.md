@@ -17,15 +17,24 @@
   <img alt="Measured radial cardiac k-space next to the image PyPFT reconstructs from it" src="https://raw.githubusercontent.com/GhDamghani/PyPFT/main/docs/_static/readme/cardiac.png" width="720">
 </p>
 
-Radial MRI, polar imaging and anything with circular symmetry produce data on spokes, not on a Cartesian grid. The usual answer is to regrid onto Cartesian pixels and run an FFT. PyPFT instead computes the **discrete polar Fourier transform** directly: an angular FFT, one discrete Hankel transform per harmonic, and an inverse angular FFT, following Baddour's and Yao & Baddour's formulation.
+Radial MRI, polar imaging and anything with circular symmetry produce data on spokes, not on a Cartesian grid. The usual answer is to regrid onto Cartesian pixels and run an FFT. PyPFT instead computes the **polar Fourier transform** directly: an angular FFT, one radial transform per angular harmonic, and an inverse angular FFT. The radial step is what a **method** discretizes, and PyPFT ships its methods as peers behind one plan interface, with no default.
+
+## Which method
+
+| Method                                   | Input it expects                                       | Invertible                     | Against the continuous transform                                   | Typical use                                                         |
+| ---------------------------------------- | ------------------------------------------------------ | ------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| **Bessel-zero** (`pypft.BesselZeroPlan`) | Samples on its own order-dependent Bessel-zero grid    | Exactly, on its grid           | Reproduces Yao & Baddour's published errors (−63.8 dB at 383 × 15) | The discrete transform and its operational rules; on-grid synthesis |
+| **Prolate** (coming in 0.17)             | Uniform polar samples, such as measured radial k-space | Exactly on the data's own span | 4.5e-14 on 40 × 128 Gaussian k-space (the Bessel-zero grid: 0.78)  | Reconstructing measured radial k-space                              |
+
+The Bessel-zero method follows Baddour's discrete Hankel transform and Yao & Baddour's discrete polar Fourier transform; its ring-consistent route approximates the continuous transform from uniform polar data until the prolate method lands.
 
 ## Why PyPFT
 
 - **A discrete Hankel transform for Python.** The DHT is the part no other Python package provides: Baddour's transform of any non-negative order, usable on its own, with a choice of implementations; the PFT handles negative harmonics through an exact sign identity.
 - **Checked against the papers.** The forward and inverse transforms reproduce Yao & Baddour's published error figures to the paper's own precision, and a from-scratch kernel oracle certifies the fast pipeline matrix by matrix.
-- **Two paths.** An exact, invertible discrete transform on its own sampling grid, and a ring-consistent route that approximates the continuous transform closely, directly from uniform polar data.
+- **Peer methods.** Every method is a plan with the same `kspace_from_image`/`image_from_kspace` calls and sample layouts, so code written against one runs on another.
 - **Measured data in.** Radial k-space lines are converted into PyPFT's polar layout, one sample or a batch of coils; the image above is reconstructed from a public cardiac dataset.
-- **Built for use.** Batches of samples, a typed API (`py.typed`), validated inputs with clear errors, and ten executed tutorial notebooks.
+- **Built for use.** Batches of samples, a typed API (`py.typed`), validated inputs with clear errors, and executed tutorial notebooks in a shared series and one series per method.
 
 ## How it works
 
@@ -36,7 +45,7 @@ Radial MRI, polar imaging and anything with circular symmetry produce data on sp
   </picture>
 </p>
 
-Each step can be called on its own, and typed signal objects walk the chain one legal step at a time. Here a maze is carried through all four domains:
+Each step of the Bessel-zero method can be called on its own, and typed signal objects walk its chain one legal step at a time. Here a maze is carried through all four domains:
 
 <p align="center">
   <img alt="A circular maze traced through the four domains of the polar Fourier transform" src="https://raw.githubusercontent.com/GhDamghani/PyPFT/main/docs/_static/readme/maze_pipeline.png" width="760">
@@ -51,6 +60,8 @@ pip install pypft
 PyPFT supports CPython 3.12, 3.13 and 3.14 on Windows, macOS and Linux.
 
 ## Quickstart
+
+The Bessel-zero method:
 
 ```python
 import numpy as np
@@ -71,19 +82,23 @@ spectrum = pypft.PolarFrequencyAngularSignal(values=F, grid=grid)
 pypft.render_signal(signal=spectrum, height=256, width=256)
 ```
 
+The prolate method's quickstart arrives with it in 0.17.
+
 ## What's inside
 
-| Module                                 | What it does                                                      | Tutorial                        |
-| -------------------------------------- | ----------------------------------------------------------------- | ------------------------------- |
-| `pypft.dht`                            | The discrete Hankel transform                                     | `03_discrete_hankel_transform`  |
-| `pypft.BesselZeroGrid`                 | The transform's own sampling grid, with adequacy warnings         | `02_sampling_grids`             |
-| `pypft.BesselZeroPlan`                 | The exact discrete PFT and its inverse, single samples or batches | `05_pft_and_ipft`, `06_batches` |
-| `forward_pft_ring`, `inverse_pft_ring` | The ring-consistent route to the continuous transform             | `05_pft_and_ipft`               |
-| `PolarDomain`, signal classes          | Typed signals that move along the chain                           | `04_domains`                    |
-| `pypft.acquisition`                    | Radial k-space lines into the polar layout                        | `09_experimental_data`          |
-| `plot_signal`, `render_cartesian`      | Figures for every domain                                          | `08_visualization`              |
+| Module                                 | What it does                                                      | Tutorial                                      |
+| -------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------- |
+| `pypft.cartesian_to_polar`             | Images onto a uniform polar grid and back                         | `01_polar_images_and_grids`                   |
+| `pypft.dft`                            | The centered angular DFT every method starts with                 | `02_angular_harmonics`                        |
+| `pypft.acquisition`                    | Radial k-space lines into the polar layout                        | `03_experimental_data`                        |
+| `plot_polar`, `render_cartesian`       | Figures of any polar array, single samples or batches             | `04_batches_and_plotting`                     |
+| `pypft.BesselZeroGrid`                 | The Bessel-zero method's grid, with adequacy warnings             | `bz_01_sampling_grid`                         |
+| `pypft.dht`                            | The discrete Hankel transform                                     | `bz_02_discrete_hankel_transform`             |
+| `PolarDomain`, signal classes, traces  | Typed signals that move along the chain                           | `bz_03_domains`                               |
+| `pypft.BesselZeroPlan`                 | The exact discrete PFT and its inverse, single samples or batches | `bz_04_pft_and_ipft`, `bz_05_pft_properties`  |
+| `forward_pft_ring`, `inverse_pft_ring` | The ring-consistent route to the continuous transform             | `bz_04_pft_and_ipft`, `bz_06_measured_kspace` |
 
-The tutorials live in [`notebooks/`](https://github.com/GhDamghani/PyPFT/tree/main/notebooks), starting at `00_installation_and_quickstart`, and in the [documentation](https://pypft.readthedocs.io) with the user guide and API reference.
+The tutorials live in [`notebooks/`](https://github.com/GhDamghani/PyPFT/tree/main/notebooks), starting at `00_installation_and_quickstart`: a shared series (`00`-`04`), then the Bessel-zero series (`bz_01`-`bz_06`), and in the [documentation](https://pypft.readthedocs.io) with the user guide and API reference.
 
 ## Contributing
 

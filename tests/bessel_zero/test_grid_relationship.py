@@ -2,7 +2,7 @@
 
 ``DESIGN_NOTES.md``, "Grid: the spatial row index is a spoke, and the transform
 identifies it with a harmonic," states these facts and records the measurements they
-come from; ``notebooks/02_sampling_grids.ipynb`` shows them. Every check runs on a
+come from; ``notebooks/bz_01_sampling_grid.ipynb`` shows them. Every check runs on a
 small grid so the suite stays fast, and every tolerance is the value measured on that
 grid with a stated margin:
 

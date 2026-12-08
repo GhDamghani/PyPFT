@@ -309,7 +309,7 @@ counterpart, onto `grid.rho` for `image_from_kspace`. Measured against the analy
 In the last row `resample_uniform_polar_frequency` itself reproduces the analytic transform on
 `grid.rho` to 4.2e-5, so the exact path's 0.81 is its own identification error, not the bridge's. The
 two off-center 15-harmonic rows are limited by angular truncation, as in the forward table. On measured
-cardiac k-space (`notebooks/09_experimental_data.ipynb`, the MD-CNN excerpt on `n_radial=128,
+cardiac k-space (`notebooks/bz_06_measured_kspace.ipynb`, the MD-CNN excerpt on `n_radial=128,
 n_angular=98, R=208` pixels) the exact path's image is unrecognizable while the ring route's shows the
 anatomy; there is no ground truth for a number. That case costs about 15 s for four coils on 16 cores.
 

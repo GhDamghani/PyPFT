@@ -22,7 +22,7 @@ build:
       # one) so the `sphinx-build` RTD invokes afterwards can see the result.
       - UV_PROJECT_ENVIRONMENT=$READTHEDOCS_VIRTUALENV_PATH uv sync --group dev
     pre_build:
-      # The docs build executes the notebooks; 09_experimental_data reads this
+      # The docs build executes the notebooks; 03_experimental_data and bz_06_measured_kspace read this
       # downloaded sample.
       - python -m pypft.samples --directory tests/samples
     build:

@@ -4,6 +4,39 @@ User Guide
 A tour of PyPFT's public API, one layer at a time. The tutorial notebooks
 (:doc:`tutorials`) cover each layer in depth; this page is the short version.
 
+Methods and plans
+-----------------
+
+Every polar Fourier transform in PyPFT is the same chain: an angular DFT, one radial
+transform per angular harmonic, and an inverse angular DFT. The radial step is what a
+**method** discretizes, and PyPFT ships methods as peers, with no default. Each method
+is a frozen *plan* built from its own parameters that satisfies
+``pypft.PolarFourierPlan``: ``kspace_from_image``/``image_from_kspace`` on
+``(radial, angular[, batch])`` arrays, and ``image_layout``/``kspace_layout``
+(``pypft.PolarSampleLayout``), the radius and angle of every sample on each side.
+
+.. code-block:: python
+
+   import numpy as np
+   import pypft
+
+   grid = pypft.BesselZeroGrid(n_radial=383, n_angular=15, R=40.0)
+   plan = pypft.BesselZeroPlan(grid=grid)
+   f = np.exp(-(plan.image_layout.radii**2))
+   F = plan.kspace_from_image(values=f)
+
+=====================  ====================================================================
+Method                 Radial step
+=====================  ====================================================================
+Bessel-zero            Baddour's discrete Hankel transform on an order-dependent Bessel-zero
+                       grid (``BesselZeroPlan``); exactly invertible on that grid.
+Prolate (coming 0.17)  A fit of measured uniform polar k-space through prolate/Zernike
+                       families, accurate on the data's own samples.
+=====================  ====================================================================
+
+The tutorials follow the same split: a shared series for what every method uses, then
+one series per method.
+
 The discrete Hankel transform
 -----------------------------
 
@@ -141,7 +174,7 @@ So, can the PFT be applied to a uniformly polar-sampled image?
 
 ``DESIGN_NOTES.md``, "Grid: the spatial row index is a spoke, and the transform
 identifies it with a harmonic," has the measurements, and the
-``02_sampling_grids`` tutorial shows them.
+``bz_01_sampling_grid`` tutorial shows them.
 
 The full PFT/IPFT pipeline
 --------------------------
@@ -206,7 +239,7 @@ gap holds little of the transform (large ``R`` relative to the object, few spoke
 output stage costs ``n_angular**2 / 4`` Bessel matrices of ``n_radial**2`` values each.
 Both directions support a trailing batch axis and ``LimitKind.SPACE_LIMITED`` grids only.
 ``DESIGN_NOTES.md``, "PFT: the exact path and the ring-consistent route," has the
-measurements, and the ``05_pft_and_ipft`` tutorial's "Two paths" section compares the
+measurements, and the ``bz_04_pft_and_ipft`` tutorial's "Two paths" section compares the
 two.
 
 Typed domains and legal moves
@@ -362,9 +395,9 @@ image: the exact path's spoke-to-harmonic identification error is largest exactl
 such data lives, many spokes and content away from the center. A converted selection
 is saved to and read from a ``.npz`` file by ``RadialKSpace.save``/``RadialKSpace.load``.
 A new layout
-is one reader class and one ``RadialLineLayout`` member; the
-``09_experimental_data`` tutorial walks through all of it on an excerpt of a public
-cardiac dataset.
+is one reader class and one ``RadialLineLayout`` member. On an excerpt of a public
+cardiac dataset, the ``03_experimental_data`` tutorial walks through the reading and
+the ``bz_06_measured_kspace`` tutorial through the reconstruction.
 
 Citing PyPFT
 ------------

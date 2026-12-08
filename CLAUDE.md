@@ -29,7 +29,7 @@ never writing to disk), `tests/oracles/` (independent test-only references, e.g.
 `O(N**4)` oracle reproducing `kspace_from_image`/`image_from_kspace`), `tests/strategies.py` (parametrization over
 every implementation of an algorithm), analytical-property test suites for both transforms
 (`tests/dht/test_kernel_properties.py`, `tests/bessel_zero/test_transform_properties.py`), and a Sphinx docs skeleton
-(`docs/`) with ten tutorial notebooks. The only command-line entry point is `python -m pypft.samples` (no
+(`docs/`) with tutorial notebooks in a shared and a Bessel-zero series. The only command-line entry point is `python -m pypft.samples` (no
 console script). Do not
 assume any prior architecture, module, or API still exists — check the current file tree before referencing
 paths from git history; module names like `backends/`, `cli/`, `core/`, `fields/`, `grids/`, `idft/`, `io/`
@@ -133,7 +133,7 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
   `sample_maze_uniform_polar` (uniform radii `k * R / n_radial`, `cartesian_to_polar`'s convention, same
   spokes and counts: "what your data is on"). Writes `maze_polar.tif` (the fixture: uncompressed 8-bit
   `(radial, angular)` TIFF on `BesselZeroGrid`, the `PolarDomain.SPATIAL_ANGULAR` sample signal in
-  `notebooks/08_visualization.ipynb`, loaded with `plt.imread`, feeds `kspace_from_image` directly),
+  `notebooks/bz_03_domains.ipynb`, loaded with `plt.imread`, feeds `kspace_from_image` directly),
   `maze_uniform_polar.tif` (same format, goes through `resample_uniform_polar` first; its `kspace_from_image`
   is within 7.8e-3 relative L2 of the on-grid fixture's), `maze_cartesian.png` (`render_cartesian`'s
   display) and `maze_source.png` (the same maze evaluated on a pixel grid). A third sampler,
@@ -150,7 +150,7 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
 - Download the test samples that are not in the repository: `uv run python -m pypft.samples --directory
   tests/samples --cache-directory .local_files/samples` (samples already present are skipped; `--overwrite`
   rewrites them). The only one so far is `tests/samples/P01_slc1_phs1_lins196_cols416_cha4.mat`, the MD-CNN
-  excerpt that `tests/acquisition` and `notebooks/09_experimental_data.ipynb` read; it is
+  excerpt that `tests/acquisition`, `notebooks/03_experimental_data.ipynb` and `bz_06_measured_kspace.ipynb` read; it is
   gitignored and **must never be committed** (it was purged from history). Without it those tests fail, so
   run this once per clone (the gate does it for you).
 - Strip notebooks to their committed form: `python scripts/strip_notebook.py [--check] [paths]` (defaults
@@ -891,86 +891,101 @@ in a row. `docs/jupyter_execute/` is gitignored either way, so deleting it (alon
 
 ## Notebooks
 
-`notebooks/` is tracked and executed in CI via `nbmake` (see the CI section above), as one incremental
-tutorial sequence where each notebook assumes only its predecessors (`docs/tutorials.rst` globs
-`_notebooks/*`, so the numeric prefix is the rendered order):
+`notebooks/` is tracked and executed in CI via `nbmake` (see the CI section above), in **series**
+(decision P2: flat files, series prefixes): a shared series `00`-`04` for what every method uses, then
+one series per method (`bz_01`... for the Bessel-zero method; `pp_`... and a `cmp_01` comparison come
+with the prolate method). Each series assumes only the shared series and its own predecessors.
+`docs/tutorials.rst` has one captioned, globbed toctree per series (`_notebooks/0*`, `_notebooks/bz_*`),
+so the prefix is the rendered order; `NOTEBOOK_PATHS` and the `docs/conf.py` copy hook stay
+non-recursive.
+
+Shared series:
 
 - `00_installation_and_quickstart.ipynb` — math-first description of the PFT (rendered pipeline equation,
   radial MRI named only as an application), a `pip`-first install section (venv on macOS/Linux/PowerShell/
-  cmd, `py -3.12 -m venv`, conda, `python -m pip`, editable install from a clone, one line for uv), and a
-  commented end-to-end tour: `BesselZeroGrid(n_radial=1024, n_angular=31, R=120)` (silent under
-  `check_adequacy`) → `sample_cartesian(...).T` (with a one-line pointer to `resample_uniform_polar` for
-  uniform polar data) → `kspace_from_image`/`image_from_kspace` → `render_cartesian`/`plot_signal`, ending with a linked list of every later notebook.
+  cmd, `py -3.12 -m venv`, conda, `python -m pip`, editable install from a clone, one line for uv), the
+  methods named as peers (prolate "coming in 0.17"), and a commented Bessel-zero tour:
+  `BesselZeroGrid(n_radial=1024, n_angular=31, R=120)` (silent under `check_adequacy`) →
+  `sample_cartesian(...).T` → `kspace_from_image`/`image_from_kspace` → `render_signal`/`plot_signal`,
+  ending with a linked list of both series.
 - `01_polar_images_and_grids.ipynb` — sampling grids in general (Cartesian vs. uniform polar figure),
   PyPFT's angle convention stated directly (`atan2(y, x)` on image coordinates, `+x` toward `+y`, i.e.
-  clockwise on screen), `cartesian_to_polar`/`polar_to_cartesian` round trip with an error map, the
+  clockwise on screen), `cartesian_to_polar`/`polar_to_cartesian` round trip with an error map, and the
   angular-origin check visualized (wedge, polar image and angular profile with measured/predicted
-  `axvline`s, then an `assert`), the three-grid framing (uniform grid = your data, `BesselZeroGrid` = the
-  transform's grid, per-spoke interpolation = the bridge), and a `BesselZeroGrid`/`sample_cartesian`/`plot_signal`/
-  `render_cartesian` preview (pointing at `resample_uniform_polar` for uniform arrays) with a same-spokes-different-radii overlay figure. `polar_to_cartesian` returns exactly `0` outside the inscribed circle (its inverse
-  `warpPolar` call passes `WARP_FILL_OUTLIERS`; the default transparent border leaves unreachable
-  pixels as uninitialized memory), so the notebook needs no masking of its own.
-- `02_sampling_grids.ipynb` — `BesselZeroGrid`: why `grid.r` is 2-D (one row per spoke, order `abs(p)`,
-  the spoke-harmonic identification cited to Part I Eq. 18 / App. A.6), a row-equality matrix (only ±n rows coincide: Bourget/Siegel) and per-order spacing,
-  the paper's scatter figures (clockwise `set_theta_direction(-1)`), a polar-pixel figure (annular-sector
-  cells colored by area over a Cartesian pixel, `LogNorm` centered on 1, `y` down), the central gap (gap
-  radius per harmonic and vs. `N1`, forward pointer to `05` for `E_max`), the even-`n_angular` Nyquist
-  bin, `check_adequacy`, and `check_nyquist_adequacy` with Part II's Eqs. 20/21 rendered and a
-  zeros-vs-order plot (`band_limit` 30 passes, 31 warns at `N1=384, R=40`), then "Uniform polar
-  samples and the transform's grid": the three-part answer, radius of one index across spokes, spurious
-  harmonics bar plot, the same uniform array fed as-is vs. through `resample_uniform_polar` (relative L2),
-  and a 63-spoke `E_avg`-hides-it case.
-- `03_discrete_hankel_transform.ipynb` — continuous Hankel transform in the package's convention
+  `axvline`s, then an `assert`). `polar_to_cartesian` returns exactly `0` outside the inscribed circle
+  (its inverse `warpPolar` call passes `WARP_FILL_OUTLIERS`), so the notebook needs no masking.
+- `02_angular_harmonics.ipynb` — `pypft.dft`: the harmonics of `N2` samples and the unpaired one of an
+  even `N2` (`harmonics`, `angular_parity`), the centered order (`exp(3i theta)` lands on harmonic 3 with
+  value `N2`), a five-petal image's harmonic energy via `cartesian_to_polar` + `angular_dft` along
+  `PolarAxis.ANGULAR`, and the one-sided conjugate symmetry at the unpaired harmonic.
+- `03_experimental_data.ipynb` — measured radial k-space: a lines-to-spokes figure, `stored_arrays`/
+  `load_stored_array` then `selectable_axes`/`select_radial_kspace` on the committed MD-CNN excerpt as a
+  single sample and as a coil batch, a log-magnitude plot of the uniform polar k-space (the asymmetric
+  echo's zeros visible), `radial_lines_to_polar` on synthetic interleaved/golden-angle lines, and
+  `RadialKSpace.save` to a `tempfile.mkdtemp` directory. No reconstruction: that is per method.
+- `04_batches_and_plotting.ipynb` — written against the plan interface (`PolarFourierPlan`), with
+  `BesselZeroPlan` as the method available: a batch built on `plan.image_layout.radii`, transformed in
+  one call, the batch-axis-after-the-sample-axes `ValueError`, `np.moveaxis`, then `plot_polar` and
+  `render_cartesian(values, layout=plan.kspace_layout, ...)` one sample at a time.
+
+Bessel-zero series:
+
+- `bz_01_sampling_grid.ipynb` — `BesselZeroGrid`: a same-spokes-different-radii overlay against a uniform
+  grid, why `grid.r` is 2-D (one row per spoke, order `abs(p)`, the spoke-harmonic identification cited
+  to Part I Eq. 18 / App. A.6), a row-equality matrix (only ±n rows coincide: Bourget/Siegel) and
+  per-order spacing, the paper's scatter figures (clockwise `set_theta_direction(-1)`), a polar-pixel
+  figure (annular-sector cells colored by area over a Cartesian pixel, `LogNorm` centered on 1, `y`
+  down), the central gap (gap radius per harmonic and vs. `N1`, forward pointer to `bz_04` for
+  `E_max`), the grid's angular axis (untwinned rows; harmonics themselves are `02`'s), `check_adequacy`,
+  and `check_nyquist_adequacy` with Part II's Eqs. 20/21 rendered and a zeros-vs-order plot
+  (`band_limit` 30 passes, 31 warns at `N1=384, R=40`), then "Uniform polar samples and the transform's
+  grid": the three-part answer, radius of one index across spokes, spurious harmonics bar plot, the
+  same uniform array fed as-is vs. through `resample_uniform_polar` (relative L2), and a 63-spoke
+  `E_avg`-hides-it case.
+- `bz_02_discrete_hankel_transform.ipynb` — continuous Hankel transform in the package's convention
   (`J_n(rho r)`, no `2*pi`; `rho` in radians per length unit, `rho_nk = j_nk / R`), its 2-D-FT origin
   (`2*pi * i**(-n)`), `R` and the sample points, the self-reciprocal `exp(-r^2/2)` Gaussian, the `Y^{nN}`
   matrix built in-notebook by a `dht_kernel(order, size)` helper (any integer order), self-inverse
   (approximate per Baddour's Eq. 37), delta pair, negative orders, the generalized shift (order-0 bump
   shifted to rings at `r_{0k0}`) and its four rules checked with the dimensionless `Y` transform.
-- `04_domains.ipynb` — the four domains as the map of the chain, an off-center Gaussian walked
-  `to_spatial_harmonic().to_frequency_harmonic().to_frequency_angular()` with every
-  intermediate drawn by `signal.plot(ax=...)`, illegal-move `AttributeError`, a step back, `to(domain)`;
-  `kspace_from_image` is only pointed forward to.
-- `05_pft_and_ipft.ipynb` — `kspace_from_image`/`image_from_kspace` at Yao & Baddour's `N2=15, N1=383, R=40`,
-  `plot_signal` + `render_cartesian` of `f`/`F`, dB error map (index table, frequency plane near the
-  center, error vs. `rho`, histogram), the inverse figures, and an inadequate-grids section: `(382, 63)`
-  fails `check_adequacy`, `(96, 15)` fails both checks (`band_limit=12`), warnings recorded with
-  `warnings.catch_warnings(record=True)`; forward `E_avg` degrades while the round trip stays at rounding
-  error; relative L2 reported beside every `E_avg`; an off-center-Gaussian section showing where the
-  error sits; then "Two paths": exact path vs. `forward_pft_ring` from uniform samples on the same
-  off-center Gaussian (error maps, relative L2, round trip), when to use which, the maze both ways
-  (`maze_polar.tif` vs. `sample_maze_rings`, imported from `../scripts/make_maze.py` via `importlib`,
-  ~40s), and an analytic disk check on a 192x48, `R=1` grid (exact path 2.70, ring 0.067). `02`'s
-  uniform-grid section points to it.
-- `06_batches.ipynb` — "Batches of samples": building a batch, transforming it, the
-  batch-axis-after-the-sample-axes `ValueError`, `np.moveaxis`, `BaseSignal.batch_axis`, plotting one
-  sample at a time with `render_cartesian`. No timing or
-  "exactness" sections.
-- `07_pft_properties.ipynb` — builds `E^-`/`E^+` in-notebook from Part I's Eq. 32 (`pft_kernels`,
-  dimensionless; `kspace_from_image = 2*pi*R**2 * E^-`, `image_from_kspace = E^+.T / (2*pi*R**2)`, checked by
-  transforming an identity batch), then orthogonality, the non-unitarity figure, delta pair, generalized
-  shift (a center bump shifted to a sample point), the four rules, starred-conjugate Parseval, rotation,
-  linearity, zeroth harmonic, and the twisted conjugate symmetry `F_{-n} = (-1)^n conj(F_n)`.
-- `08_visualization.ipynb` — only what no earlier notebook shows: the maze fixture, `plot_signal`'s
-  color scales (gamma 0.3 `PowerNorm` vs. a linear scale, grayscale `SPATIAL_ANGULAR`, `twilight` phase
-  pinned to `[-pi, pi]`), `trace_kspace_from_image`/`trace_image_from_kspace` with `visualize_steps`/
-  `visualize_pipeline`, the `PFTTrace` fields, `PFTTrace.save` to a temp dir, and `close()`.
+- `bz_03_domains.ipynb` — the four domains as the map of the chain, an off-center Gaussian walked
+  `to_spatial_harmonic().to_frequency_harmonic().to_frequency_angular()` with every intermediate drawn
+  by `signal.plot(ax=...)`, illegal-move `AttributeError`, a step back, `to(domain)`, a batch walked with
+  `BaseSignal.batch_axis`, then "Drawing signals": the maze fixture, `plot_signal`'s color scales (gamma
+  0.3 `PowerNorm` vs. a linear scale, grayscale `SPATIAL_ANGULAR`, `twilight` phase pinned to
+  `[-pi, pi]`), `trace_kspace_from_image`/`trace_image_from_kspace` with `visualize_steps`/
+  `visualize_pipeline`, the `PFTTrace` fields, `PFTTrace.save` into a persistent `output_directory`
+  (`tempfile.mkdtemp`) the reader is told to change, and `close()`.
+- `bz_04_pft_and_ipft.ipynb` — `kspace_from_image`/`image_from_kspace` at Yao & Baddour's
+  `N2=15, N1=383, R=40`, `plot_signal` + `render_signal` of `f`/`F`, dB error map (index table, frequency
+  plane near the center, error vs. `rho`, histogram), the inverse figures, and an inadequate-grids
+  section: `(382, 63)` fails `check_adequacy`, `(96, 15)` fails both checks (`band_limit=12`), warnings
+  recorded with `warnings.catch_warnings(record=True)`; forward `E_avg` degrades while the round trip
+  stays at rounding error; relative L2 reported beside every `E_avg`; an off-center-Gaussian section
+  showing where the error sits; then "Two paths": exact path vs. `forward_pft_ring` from uniform samples
+  on the same off-center Gaussian (error maps, relative L2, round trip), when to use which, the maze
+  both ways (`maze_polar.tif` vs. `sample_maze_rings`, imported from `../scripts/make_maze.py` via
+  `importlib`, ~40s), and an analytic disk check on a 192x48, `R=1` grid (exact path 2.70, ring
+  0.067). `bz_01`'s uniform-grid section points to it.
+- `bz_05_pft_properties.ipynb` — builds `E^-`/`E^+` in-notebook from Part I's Eq. 32 (`pft_kernels`,
+  dimensionless; `kspace_from_image = 2*pi*R**2 * E^-`, `image_from_kspace = E^+.T / (2*pi*R**2)`,
+  checked by transforming an identity batch), then orthogonality, the non-unitarity figure, delta pair,
+  generalized shift (a center bump shifted to a sample point), the four rules, starred-conjugate
+  Parseval, rotation, linearity, zeroth harmonic, and the twisted conjugate symmetry
+  `F_{-n} = (-1)^n conj(F_n)`.
+- `bz_06_measured_kspace.ipynb` — the MD-CNN excerpt read as a coil batch (as in `03`), a
+  `BesselZeroGrid(128, 98, R=208)` checked against the data radius, the exact path
+  (`resample_uniform_polar_frequency` -> `image_from_kspace`, coil root-sum-of-squares) next to the
+  labeled ring-consistent route (`inverse_pft_ring(..., radius=...)`, ~15 s).
 
-- `09_experimental_data.ipynb` — measured radial k-space: a lines-to-spokes figure, `stored_arrays`/
-  `load_stored_array` then `selectable_axes`/`select_radial_kspace` on the committed MD-CNN excerpt as a single sample and as a coil batch, a log-magnitude
-  plot of the uniform polar k-space (the asymmetric echo's zeros visible), a `BesselZeroGrid(128, 98, R=208)`
-  checked against the data radius, the exact path (`resample_uniform_polar_frequency` -> `image_from_kspace`, coil
-  root-sum-of-squares) next to the labeled ring-consistent route (`inverse_pft_ring(..., radius=...)`, ~15 s),
-  `radial_lines_to_polar` on synthetic interleaved/golden-angle lines, and `RadialKSpace.save` to a
-  `tempfile.mkdtemp` directory.
-
-Internal-plumbing work (the DHT's N-D generalization, the angular DFT subsystem) deliberately gets no
-notebook of its own. Notebooks link to each other with plain Markdown links to the `.ipynb` file
-(`[02_sampling_grids](02_sampling_grids.ipynb)`); `myst_nb` resolves them in the docs build, and a link to a
-missing notebook fails `sphinx-build -W`. See "Notebook citations and `CITATION.cff`" above for the
-citation format — `02_sampling_grids`/`05_pft_and_ipft` cite Yao & Baddour Part II; `09_experimental_data` cites the MD-CNN
-dataset and its paper (both in `CITATION.cff`); `03_discrete_hankel_transform`
-cites Baddour's DHT chapter; `07_pft_properties` cites the Part I paper; `00`/`01`/`04`/`06`/`08` cite
-nothing.
+Internal plumbing (the DHT's N-D generalization, the DFT's strategies) gets no notebook of its own.
+Notebooks link to each other with plain Markdown links to the `.ipynb` file
+(`[bz_01_sampling_grid](bz_01_sampling_grid.ipynb)`); `myst_nb` resolves them in the docs build, and a
+link to a missing notebook fails `sphinx-build -W`. See "Notebook citations and `CITATION.cff`" above for
+the citation format — `bz_01_sampling_grid`/`bz_04_pft_and_ipft` cite Yao & Baddour Part II;
+`03_experimental_data` and `bz_06_measured_kspace` cite the MD-CNN dataset and its paper (both in
+`CITATION.cff`); `bz_02_discrete_hankel_transform` cites Baddour's DHT chapter; `bz_05_pft_properties`
+cites the Part I paper; `00`/`01`/`02`/`04`/`bz_03` cite nothing.
 
 **Notebook style lints** (`CONTRIBUTING.md`, "Notebook style"): `tests/test_notebook_style.py` (no
 hard-wrapped Markdown — two consecutive prose lines, or a list item followed by a prose line, fail; no
@@ -980,8 +995,7 @@ with `%matplotlib inline`) and `tests/test_no_backend_mentions.py` (no `cv2`/`cv
 **never `src/` docstrings** — the developer's call; the `opencv-python-headless` distribution name is
 exempt) apply to every notebook under `notebooks/` (`NOTEBOOK_PATHS` in `tests/conftest.py`, a glob). Rewritten notebooks also comment every
 code-cell step, pass arguments by keyword (`ax.imshow(X=...)`, `np.max(a=...)`), label both axes of every plot showing a quantity, and use
-American spelling (`center`, `toward`). `08_visualization` saves its trace into a persistent
-`output_directory` (`tempfile.mkdtemp`) the reader is told to change.
+American spelling (`center`, `toward`).
 
 ## Conventions (from `CONTRIBUTING.md`)
 
