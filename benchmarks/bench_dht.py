@@ -22,7 +22,7 @@ FORWARD_R = 1.0
 APPLY_BATCH = 64
 
 #: Shape/axis for the N-D/batched case: a (radial, angular, batch)-shaped
-#: array with the transform axis first, the layout ``pypft.transform`` will
+#: array with the transform axis first, the layout ``pypft.bessel_zero.transform`` will
 #: actually call the DHT with.
 ND_SHAPE = (FORWARD_SIZE, 15, APPLY_BATCH)
 ND_AXIS = 0

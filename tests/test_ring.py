@@ -14,18 +14,29 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from pypft.dft import angular_dft, harmonics, inverse_angular_dft
-from pypft.dht import hankel_transform
-from pypft.domains import PolarSpatialHarmonicSignal
-from pypft.grid import (
-    AngularUpsamplingWarning,
+from pypft.bessel_zero.domains import (
+    PolarSpatialHarmonicSignal,
+)
+from pypft.bessel_zero.grid import (
+    BesselZeroGrid,
     LimitKind,
-    PolarGrid,
+)
+from pypft.bessel_zero.plan import (
+    BesselZeroPlan,
+)
+from pypft.bessel_zero.resample import (
+    AngularUpsamplingWarning,
     RadiusCoverageError,
     resample_uniform_polar,
     resample_uniform_polar_frequency,
     sample_cartesian,
 )
+from pypft.bessel_zero.transform import (
+    Direction,
+    scaled_hankel,
+)
+from pypft.dft import angular_dft, harmonics, inverse_angular_dft
+from pypft.dht import hankel_transform
 from pypft.ring import (
     evaluate_frequency,
     evaluate_space,
@@ -34,14 +45,13 @@ from pypft.ring import (
     sample_harmonics_cartesian,
     sample_harmonics_uniform_polar,
 )
-from pypft.transform import Direction, forward_pft, inverse_pft, scaled_hankel
 
 # ======================================================================================
 # Shared grids, test functions and helpers
 # ======================================================================================
 
 #: A small grid, fast to build and transform.
-_GRID = PolarGrid(n_radial=64, n_angular=15, R=10.0)
+_GRID = BesselZeroGrid(n_radial=64, n_angular=15, R=10.0)
 
 #: Angles of the reference quadrature around every ring, as in the measurements of
 #: ``DESIGN_NOTES.md``.
@@ -71,12 +81,12 @@ def _gaussian(
 
 
 def _gaussian_transform(
-    grid: PolarGrid, center: tuple[float, float], width: float = 1.0
+    grid: BesselZeroGrid, center: tuple[float, float], width: float = 1.0
 ) -> np.ndarray:
     """The exact 2-D Fourier transform of ``_gaussian`` on ``grid``'s frequency points.
 
     :param grid: The grid whose ``rho``/``psi`` to evaluate at.
-    :type grid: PolarGrid
+    :type grid: BesselZeroGrid
     :param center: The ``(x, y)`` center of the Gaussian.
     :type center: tuple[float, float]
     :param width: The width of the Gaussian.
@@ -91,11 +101,11 @@ def _gaussian_transform(
     return np.pi * width**2 * np.exp(-(rho**2) * width**2 / 4) * np.exp(-1j * phase)
 
 
-def _uniform_samples(grid: PolarGrid, center: tuple[float, float]) -> np.ndarray:
+def _uniform_samples(grid: BesselZeroGrid, center: tuple[float, float]) -> np.ndarray:
     """Sample ``_gaussian`` on ``grid.n_radial`` uniform radii up to ``grid.R``.
 
     :param grid: The grid whose spokes, radial count and ``R`` to use.
-    :type grid: PolarGrid
+    :type grid: BesselZeroGrid
     :param center: The ``(x, y)`` center of the Gaussian.
     :type center: tuple[float, float]
     :returns: The ``(radial, angular)`` uniform polar samples.
@@ -108,11 +118,13 @@ def _uniform_samples(grid: PolarGrid, center: tuple[float, float]) -> np.ndarray
     )
 
 
-def _quadrature_harmonics(grid: PolarGrid, center: tuple[float, float]) -> np.ndarray:
+def _quadrature_harmonics(
+    grid: BesselZeroGrid, center: tuple[float, float]
+) -> np.ndarray:
     """Every harmonic of ``_gaussian`` on its own rings, by a dense quadrature.
 
     :param grid: The grid whose harmonics and rings to use.
-    :type grid: PolarGrid
+    :type grid: BesselZeroGrid
     :param center: The ``(x, y)`` center of the Gaussian.
     :type center: tuple[float, float]
     :returns: The ``(radial, angular)`` spatial-harmonic array, on ``angular_dft``'s
@@ -151,16 +163,16 @@ def _relative_l2(values: np.ndarray, reference: np.ndarray) -> float:
 
 #: Measured relative L2 error of the route, from a 4096-angle quadrature on true
 #: rings, for the Gaussian centered at (2, -1) on Yao & Baddour's grid: 1.95e-2
-#: (angular truncation at 15 harmonics), against forward_pft's 0.244. Allowed with a
+#: (angular truncation at 15 harmonics), against kspace_from_image's 0.244. Allowed with a
 #: margin of ~1.3x.
 _APPENDIX_RING_RTOL = 2.5e-2
 
-#: forward_pft's own measured relative L2 error on the same case.
+#: kspace_from_image's own measured relative L2 error on the same case.
 _APPENDIX_EXACT_PATH_ERROR = 0.24
 
 
 def test_quadrature_route_reproduces_the_off_center_appendix_case() -> None:
-    grid = PolarGrid(n_radial=382, n_angular=15, R=40.0)
+    grid = BesselZeroGrid(n_radial=382, n_angular=15, R=40.0)
     center = (2.0, -1.0)
     F_exact = _gaussian_transform(grid=grid, center=center)
     f_n = _quadrature_harmonics(grid=grid, center=center)
@@ -169,7 +181,9 @@ def test_quadrature_route_reproduces_the_off_center_appendix_case() -> None:
     )
     ring_error = _relative_l2(evaluate_frequency(harmonics=F_n, grid=grid), F_exact)
     on_grid = _gaussian(r=grid.r.T, theta=grid.theta[np.newaxis, :], center=center)
-    exact_path_error = _relative_l2(forward_pft(f=on_grid, grid=grid), F_exact)
+    exact_path_error = _relative_l2(
+        BesselZeroPlan(grid=grid).kspace_from_image(values=on_grid), F_exact
+    )
     assert ring_error < _APPENDIX_RING_RTOL
     assert exact_path_error > _APPENDIX_EXACT_PATH_ERROR
 
@@ -181,7 +195,7 @@ _APPENDIX_UNIFORM_RTOL = 4e-2
 
 
 def test_uniform_route_with_only_the_data_angles_on_the_appendix_case() -> None:
-    grid = PolarGrid(n_radial=382, n_angular=15, R=40.0)
+    grid = BesselZeroGrid(n_radial=382, n_angular=15, R=40.0)
     center = (2.0, -1.0)
     F = forward_pft_ring(
         values=_uniform_samples(grid=grid, center=center), grid=grid, radius=grid.R
@@ -194,12 +208,12 @@ def test_uniform_route_with_only_the_data_angles_on_the_appendix_case() -> None:
 
 #: Measured relative L2 error of forward_pft_ring from uniform polar data on a grid
 #: whose 31 harmonics hold the whole function: 7.9e-6 (the radial cubic spline), where
-#: forward_pft measures 0.51. Margin ~2.5x.
+#: kspace_from_image measures 0.51. Margin ~2.5x.
 _RESOLVED_UNIFORM_RTOL = 2e-5
 
 
 def test_uniform_route_is_accurate_when_the_harmonics_resolve_the_function() -> None:
-    grid = PolarGrid(n_radial=128, n_angular=31, R=20.0)
+    grid = BesselZeroGrid(n_radial=128, n_angular=31, R=20.0)
     center = (1.0, -0.5)
     F = forward_pft_ring(
         values=_uniform_samples(grid=grid, center=center), grid=grid, radius=grid.R
@@ -212,13 +226,13 @@ def test_uniform_route_is_accurate_when_the_harmonics_resolve_the_function() -> 
 
 #: Measured relative L2 error of forward_pft_ring from a Cartesian image of a Gaussian
 #: of width 6 pixels centered 8 pixels right of and 4 above the image center: 7.2e-3
-#: (bilinear pixel interpolation), where forward_pft of sample_cartesian measures 1.12.
+#: (bilinear pixel interpolation), where kspace_from_image of sample_cartesian measures 1.12.
 #: Margin ~2x.
 _CARTESIAN_RTOL = 1.5e-2
 
 
 def test_cartesian_route_follows_the_image_angle_convention() -> None:
-    grid = PolarGrid(n_radial=64, n_angular=15, R=32.0)
+    grid = BesselZeroGrid(n_radial=64, n_angular=15, R=32.0)
     size, width, center = 72, 6.0, (8.0, -4.0)
     rows, columns = np.mgrid[0:size, 0:size].astype(float)
     # Image coordinates: x along the columns, y down the rows, from the center.
@@ -229,7 +243,9 @@ def test_cartesian_route_follows_the_image_angle_convention() -> None:
         _relative_l2(forward_pft_ring(values=image, grid=grid), F_exact)
         < _CARTESIAN_RTOL
     )
-    exact_path = forward_pft(f=sample_cartesian(image=image, grid=grid).T, grid=grid)
+    exact_path = BesselZeroPlan(grid=grid).kspace_from_image(
+        values=sample_cartesian(image=image, grid=grid).T
+    )
     assert _relative_l2(exact_path, F_exact) > 1.0
 
 
@@ -241,7 +257,7 @@ _EVALUATE_SPACE_RTOL = 1e-8
 
 
 def test_evaluate_space_reaches_each_spokes_own_radii() -> None:
-    grid = PolarGrid(n_radial=128, n_angular=31, R=20.0)
+    grid = BesselZeroGrid(n_radial=128, n_angular=31, R=20.0)
     center = (1.0, -0.5)
     f_n = _quadrature_harmonics(grid=grid, center=center)
     on_grid = _gaussian(r=grid.r.T, theta=grid.theta[np.newaxis, :], center=center)
@@ -310,9 +326,10 @@ def test_circularly_symmetric_function_matches_the_exact_paths_harmonic_zero() -
         F[:, zero], expected, rtol=0, atol=1e-14 * np.abs(expected).max()
     )
     # The exact path gives the same spoke 0 for input that is constant on rings.
-    exact_path = forward_pft(
-        f=np.repeat(a=harmonic_zero[:, np.newaxis], repeats=_GRID.n_angular, axis=1),
-        grid=_GRID,
+    exact_path = BesselZeroPlan(grid=_GRID).kspace_from_image(
+        values=np.repeat(
+            a=harmonic_zero[:, np.newaxis], repeats=_GRID.n_angular, axis=1
+        )
     )
     np.testing.assert_allclose(
         F[:, zero], exact_path[:, zero], rtol=0, atol=1e-14 * np.abs(expected).max()
@@ -351,7 +368,7 @@ _ROUND_TRIP_FLOOR = 1e-6
 
 
 def test_round_trip_is_approximate() -> None:
-    grid = PolarGrid(n_radial=96, n_angular=15, R=20.0)
+    grid = BesselZeroGrid(n_radial=96, n_angular=15, R=20.0)
     center = (1.0, -0.5)
     F = forward_pft_ring(
         values=_uniform_samples(grid=grid, center=center), grid=grid, radius=grid.R
@@ -362,7 +379,10 @@ def test_round_trip_is_approximate() -> None:
     # The exact path's own round trip is exact, by contrast.
     assert (
         _relative_l2(
-            inverse_pft(F=forward_pft(f=on_grid, grid=grid), grid=grid), on_grid
+            BesselZeroPlan(grid=grid).image_from_kspace(
+                values=BesselZeroPlan(grid=grid).kspace_from_image(values=on_grid)
+            ),
+            on_grid,
         )
         < 1e-12
     )
@@ -417,7 +437,7 @@ def test_cartesian_batch_and_complex_image_are_linear() -> None:
     rows, columns = np.mgrid[0:24, 0:24].astype(float)
     real = np.exp(-((columns - 13) ** 2 + (rows - 11) ** 2) / 9)
     imaginary = np.exp(-((columns - 10) ** 2 + (rows - 12) ** 2) / 4)
-    grid = PolarGrid(n_radial=16, n_angular=7, R=10.0)
+    grid = BesselZeroGrid(n_radial=16, n_angular=7, R=10.0)
     complex_image = sample_harmonics_cartesian(image=real + 1j * imaginary, grid=grid)
     parts = sample_harmonics_cartesian(
         image=real, grid=grid
@@ -440,7 +460,7 @@ def test_cartesian_batch_and_complex_image_are_linear() -> None:
 
 
 def test_samplers_reject_band_limited_grids() -> None:
-    grid = PolarGrid(
+    grid = BesselZeroGrid(
         n_radial=16, n_angular=7, R=10.0, limit_kind=LimitKind.BAND_LIMITED
     )
     with pytest.raises(NotImplementedError):
@@ -469,7 +489,7 @@ def test_samplers_reject_band_limited_grids() -> None:
 def test_sample_harmonics_cartesian_rejects_invalid_input(
     kwargs: dict, error: type
 ) -> None:
-    arguments = {"grid": PolarGrid(n_radial=16, n_angular=7, R=10.0), **kwargs}
+    arguments = {"grid": BesselZeroGrid(n_radial=16, n_angular=7, R=10.0), **kwargs}
     with pytest.raises(error):
         sample_harmonics_cartesian(**arguments)
 
@@ -617,8 +637,8 @@ def test_uniform_frequency_input_beats_the_exact_path_off_center() -> None:
         grid=_GRID,
         radius=_UNIFORM_FREQUENCY_RADIUS,
     )
-    exact_path = inverse_pft(
-        F=_gaussian_transform(grid=_GRID, center=center), grid=_GRID
+    exact_path = BesselZeroPlan(grid=_GRID).image_from_kspace(
+        values=_gaussian_transform(grid=_GRID, center=center)
     )
     expected = _gaussian(r=_GRID.r.T, theta=_GRID.theta[np.newaxis, :], center=center)
     # Measured 3.3e-2 relative L2, limited by the grid's 15 harmonics; the exact path

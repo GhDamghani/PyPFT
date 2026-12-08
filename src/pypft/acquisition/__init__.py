@@ -6,9 +6,9 @@ This package bridges the two, in three layers:
 
 - **Layout-independent**: ``radial_lines_to_polar`` splits uniformly spaced lines into
   spokes, and ``RadialKSpace`` carries the result with the frequency radius it covers,
-  ready for ``pypft.grid.resample_uniform_polar_frequency`` (the exact path,
-  ``pypft.inverse_pft``) or ``pypft.inverse_pft_ring`` (the ring-consistent route).
-  Data from any source goes through these two directly.
+  ready for ``pypft.bessel_zero.resample_uniform_polar_frequency`` (the exact path,
+  ``pypft.BesselZeroPlan.image_from_kspace``) or ``pypft.inverse_pft_ring`` (the
+  ring-consistent route). Data from any source goes through these two directly.
 - **One reader per array layout**: ``select_radial_kspace`` reads an array whose
   lines are laid out as a given ``RadialLineLayout`` describes, whether measured or
   generated, and ``selectable_axes`` lists the axes a selection chooses from (slices,

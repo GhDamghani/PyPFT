@@ -23,7 +23,7 @@ def _general_bessel_kernel(n: int, size: int) -> np.ndarray:
     """Build ``Y^{nN}`` directly from ``scipy.special``, for any integer ``n``.
 
     Unlike ``BaseDHT._bessel_kernel`` (whose public entry points enforce
-    ``n >= 0``, per ``pypft.transform``'s negative-order sign relation), this
+    ``n >= 0``, per ``pypft.bessel_zero.transform``'s negative-order sign relation), this
     accepts a negative ``n`` too: the zeros of ``J_{-n}`` coincide with those
     of ``J_n`` because ``J_{-n}(x) = (-1)^n * J_n(x)`` is an exact identity
     for every ``x``, not only at a zero, so ``jn_zeros(abs(n), ...)`` is the
@@ -163,7 +163,7 @@ def test_forward_inverse_round_trip_is_exact_up_to_tolerance(implementation, ord
 
 @pytest.mark.parametrize("n", DHT_ORDERS, ids=lambda n: f"n={n}")
 def test_negative_order_kernel_relates_by_sign(n):
-    """``Y^{(-n)N} = (-1)^n * Y^{nN}`` exactly (``pypft.transform``'s own sign relation).
+    """``Y^{(-n)N} = (-1)^n * Y^{nN}`` exactly (``pypft.bessel_zero.transform``'s own sign relation).
 
     Neither baddour2019.md nor the Part I paper states this identity for a
     negative integer order -- it is derived independently from

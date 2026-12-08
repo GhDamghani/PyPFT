@@ -38,7 +38,7 @@ _COMMENT_PREFIX = "#"
 # Any of these in a code cell means the notebook draws figures.
 _PLOTTING_PATTERN = re.compile(
     r"\bimport matplotlib\b|\bfrom matplotlib\b|\bplot_signal\(|\.plot\("
-    r"|\brender_cartesian\(|\bvisualize_(?:steps|pipeline)\s*=\s*True"
+    r"|\brender_(?:cartesian|signal)\(|\bvisualize_(?:steps|pipeline)\s*=\s*True"
 )
 
 
@@ -280,7 +280,10 @@ def _notebook_of(*sources: str) -> dict:
         (("import numpy as np", "pypft.plot_signal(signal=s)"), True),
         (("import numpy as np", "signal.plot(ax=ax)"), True),
         (
-            ("x = 1", "pypft.forward_pft_traced(f=v, grid=g, visualize_steps=True)"),
+            (
+                "x = 1",
+                "pypft.trace_kspace_from_image(values=v, grid=g, visualize_steps=True)",
+            ),
             True,
         ),
         (("%matplotlib inline\nimport matplotlib.pyplot as plt",), False),

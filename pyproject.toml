@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "PyPFT"
-version = "0.15.0"
+version = "0.16.0"
 description = "Polar Fourier transform and discrete Hankel transform toolkit"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -77,6 +77,15 @@ Documentation = "https://pypft.readthedocs.io"
 Issues = "https://github.com/GhDamghani/PyPFT/issues"
 Source = "https://github.com/GhDamghani/PyPFT"
 
+[project.optional-dependencies]
+# Applying a plan to a CuPy, PyTorch or other array-API array (pypft.backend). The
+# array library itself is the user's choice and is never a dependency. Pure Python,
+# one wheel for every interpreter; the floor is the release the dev environment is
+# held at (constraint-dependencies below) and tested with.
+gpu = [
+  "array-api-compat>=1.9",
+]
+
 [dependency-groups]
 dev = [
     "black>=26.5.1",
@@ -104,6 +113,12 @@ dev = [
     "pillow>=11",
     "pre-commit>=4.0",
     "nbstripout>=0.8",
+    "array-api-compat>=1.9",
+    "array-api-strict>=2.0",
+]
+proofs = [
+    "mpmath>=1.3.0",
+    "sympy>=1.14.0",
 ]
 
 [tool.uv]
@@ -136,6 +151,7 @@ constraint-dependencies = [
   "scipy==1.11.2; python_version < '3.13'",
   "scipy==1.14.1; python_version == '3.13'",
   "scipy==1.16.1; python_version == '3.14'",
+  "array-api-compat==1.9",
 ]
 
 [tool.setuptools]
@@ -165,6 +181,9 @@ min_confidence = 80
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Tests marked slow run only when asked for, with `pytest -m slow` (CI's slow job).
+addopts = "-m 'not slow'"
+markers = ["slow: takes seconds; excluded by default, run with `pytest -m slow`"]
 filterwarnings = [
   "error",
   # matplotlib releases before 3.11 call pyparsing's camelCase API, which
@@ -172,3 +191,10 @@ filterwarnings = [
   # not from PyPFT, and matplotlib's floors on 3.12-3.14 all predate 3.11.
   "ignore:'[A-Za-z]+' deprecated - use '[a-z_]+':DeprecationWarning",
 ]
+
+[tool.pyright]
+# proofs/ is SymPy, whose stubs do not type its operator overloads; it is checked by
+# running it (proofs/run_proofs.py), not by pyright. extraPaths resolves
+# tests/test_proofs.py's imports of it.
+exclude = ["**/node_modules", "**/__pycache__", "**/.*", "proofs"]
+extraPaths = ["proofs"]

@@ -1,0 +1,388 @@
+"""Write the regression fixtures under ``tests/regression/``.
+
+A regression fixture stores a reference that costs more to compute than the test
+that uses it: an oracle's output, a measured error, a fit point. Each family has a
+``compute_*`` function here, the only code that produces its values, and one JSON
+file holding the inputs, the ``pypft`` version that produced it and the values.
+Fast tests compare the current code against the stored values on a small input;
+one slow test per family calls the same ``compute_*`` function and must match the
+stored file.
+
+Run it only when the mathematics deliberately changes, and commit the regenerated
+files on their own so their diff is reviewed::
+
+    uv run python scripts/make_regression_fixtures.py [--check] [--family NAME ...]
+
+``--check`` recomputes and compares without writing, exiting 1 on any mismatch.
+Every family is deterministic: inputs are fixed or drawn from a seeded generator.
+"""
+
+import argparse
+import importlib.metadata
+import json
+import sys
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    # The kernel oracle and the Gaussian pair live in the ``tests`` package.
+    sys.path.insert(0, str(REPO_ROOT))
+
+from PIL import Image  # noqa: E402
+
+from pypft.bessel_zero.grid import BesselZeroGrid  # noqa: E402
+from pypft.bessel_zero.plan import BesselZeroPlan  # noqa: E402
+from pypft.bessel_zero.resample import resample_uniform_polar  # noqa: E402
+from pypft.bessel_zero.transform import Direction  # noqa: E402
+from tests.fixtures import gaussian_F, gaussian_f  # noqa: E402
+from tests.oracles.bessel_zero_kernel import kernel_matrix  # noqa: E402
+
+DESCRIPTION = "Write the regression fixtures under tests/regression/."
+FIXTURE_DIRECTORY = REPO_ROOT / "tests" / "regression"
+SAMPLES_DIRECTORY = REPO_ROOT / "tests" / "samples"
+
+#: Tolerances between a stored number and its recomputation. Recomputation on the
+#: same code differs only by BLAS/FFT rounding between machines.
+RECOMPUTE_RTOL = 1e-9
+RECOMPUTE_ATOL = 1e-9
+
+# ======================================================================================
+# Families
+# ======================================================================================
+
+# --------------------------------------------------------------------------------------
+# Forward PFT of the Gaussian pair: average and maximum dB error per grid
+# --------------------------------------------------------------------------------------
+
+#: ``R`` of Yao & Baddour Part II's Gaussian example.
+FORWARD_ERRORS_R = 40.0
+#: ``(n_angular, n_radial)`` grids; ``n_radial`` is Baddour's ``N1 - 1``.
+FORWARD_ERRORS_GRIDS = (
+    (15, 382),
+    (16, 382),
+    (17, 382),
+    (15, 766),
+    (32, 382),
+    (32, 766),
+    (64, 382),
+    (64, 766),
+)
+
+
+def forward_error_db(*, n_angular: int, n_radial: int) -> tuple[float, float]:
+    """Compute the forward-PFT dB error of the Gaussian pair on one grid.
+
+    :param n_angular: The number of angular samples.
+    :type n_angular: int
+    :param n_radial: The number of radial samples.
+    :type n_radial: int
+    :returns: The average and maximum dB error against the analytic transform.
+    :rtype: tuple[float, float]
+
+    """
+    grid = BesselZeroGrid(n_radial=n_radial, n_angular=n_angular, R=FORWARD_ERRORS_R)
+    computed = BesselZeroPlan(grid=grid).kspace_from_image(values=gaussian_f(grid.r.T))
+    expected = gaussian_F(grid.rho.T)
+    error_db = 20 * np.log10(np.abs(expected - computed) / np.max(np.abs(computed)))
+    return float(np.mean(error_db)), float(np.max(error_db))
+
+
+def compute_forward_errors() -> dict[str, Any]:
+    """Measure the dB errors of every grid in ``FORWARD_ERRORS_GRIDS``.
+
+    :returns: The family's inputs and values.
+    :rtype: dict[str, Any]
+
+    """
+    rows = []
+    for n_angular, n_radial in FORWARD_ERRORS_GRIDS:
+        average_db, max_db = forward_error_db(n_angular=n_angular, n_radial=n_radial)
+        rows.append(
+            {
+                "n_angular": n_angular,
+                "n_radial": n_radial,
+                "average_db": average_db,
+                "max_db": max_db,
+            }
+        )
+    return {"inputs": {"R": FORWARD_ERRORS_R}, "values": rows}
+
+
+# --------------------------------------------------------------------------------------
+# The explicit kernel oracle applied to a seeded input
+# --------------------------------------------------------------------------------------
+
+#: The oracle's grid: larger than its exhaustive test cases, still a fraction of a
+#: second to build.
+KERNEL_ORACLE_GRID = {"n_radial": 32, "n_angular": 12, "R": 6.0}
+KERNEL_ORACLE_SEED = 0
+
+
+def kernel_oracle_input() -> np.ndarray:
+    """Draw the complex ``(radial, angular)`` input of the kernel-oracle family.
+
+    :returns: The seeded input.
+    :rtype: numpy.ndarray
+
+    """
+    rng = np.random.default_rng(seed=KERNEL_ORACLE_SEED)
+    shape = (KERNEL_ORACLE_GRID["n_radial"], KERNEL_ORACLE_GRID["n_angular"])
+    return rng.standard_normal(size=shape) + 1j * rng.standard_normal(size=shape)
+
+
+def compute_kernel_oracle() -> dict[str, Any]:
+    """Apply the explicit kernel matrix in both directions to the seeded input.
+
+    :returns: The family's inputs and values.
+    :rtype: dict[str, Any]
+
+    """
+    grid = BesselZeroGrid(**KERNEL_ORACLE_GRID)
+    values = kernel_oracle_input()
+    outputs = {}
+    for direction in Direction:
+        matrix = kernel_matrix(grid=grid, direction=direction)
+        outputs[direction.name.lower()] = encode_complex(
+            (matrix @ values.ravel()).reshape(values.shape)
+        )
+    return {
+        "inputs": {
+            "grid": KERNEL_ORACLE_GRID,
+            "seed": KERNEL_ORACLE_SEED,
+            "values": encode_complex(values),
+        },
+        "values": outputs,
+    }
+
+
+# --------------------------------------------------------------------------------------
+# ``check_adequacy``'s fit points
+# --------------------------------------------------------------------------------------
+
+ADEQUACY_R = 40.0
+ADEQUACY_N_ANGULAR = (15, 32, 64)
+ADEQUACY_N_RADIAL = (383, 767, 1535)
+
+
+def adequacy_relative_l2(*, n_angular: int, n_radial: int) -> float:
+    """Measure the forward relative L2 error of the centered ``exp(-r**2)``.
+
+    :param n_angular: The number of angular samples.
+    :type n_angular: int
+    :param n_radial: The number of radial samples.
+    :type n_radial: int
+    :returns: The relative L2 error against ``pi * exp(-rho**2 / 4)``.
+    :rtype: float
+
+    """
+    grid = BesselZeroGrid(n_radial=n_radial, n_angular=n_angular, R=ADEQUACY_R)
+    computed = BesselZeroPlan(grid=grid).kspace_from_image(
+        values=np.exp(-(grid.r.T**2)) + 0j
+    )
+    exact = np.pi * np.exp(-(grid.rho.T**2) / 4)
+    return float(np.linalg.norm(computed - exact) / np.linalg.norm(exact))
+
+
+def compute_adequacy_fit_points() -> dict[str, Any]:
+    """Measure the nine points ``check_adequacy``'s fit is fitted on.
+
+    :returns: The family's inputs and values.
+    :rtype: dict[str, Any]
+
+    """
+    rows = [
+        {
+            "n_angular": n_angular,
+            "n_radial": n_radial,
+            "relative_l2": adequacy_relative_l2(n_angular=n_angular, n_radial=n_radial),
+        }
+        for n_angular in ADEQUACY_N_ANGULAR
+        for n_radial in ADEQUACY_N_RADIAL
+    ]
+    return {"inputs": {"R": ADEQUACY_R}, "values": rows}
+
+
+# --------------------------------------------------------------------------------------
+# The maze fixtures: uniform polar through ``resample_uniform_polar`` vs. on-grid
+# --------------------------------------------------------------------------------------
+
+#: ``scripts/make_maze.py``'s defaults, which produced the committed fixtures.
+MAZE_GRID = {"n_radial": 576, "n_angular": 48, "R": 1.0}
+MAZE_POLAR_FILENAME = "maze_polar.tif"
+MAZE_UNIFORM_POLAR_FILENAME = "maze_uniform_polar.tif"
+
+
+def compute_maze_uniform_difference() -> dict[str, Any]:
+    """Measure how far the resampled uniform maze transforms from the on-grid maze.
+
+    :returns: The family's inputs and values.
+    :rtype: dict[str, Any]
+
+    """
+    on_grid = np.asarray(Image.open(SAMPLES_DIRECTORY / MAZE_POLAR_FILENAME))
+    uniform = np.asarray(Image.open(SAMPLES_DIRECTORY / MAZE_UNIFORM_POLAR_FILENAME))
+    grid = BesselZeroGrid(**MAZE_GRID)
+    resampled = resample_uniform_polar(values=uniform, grid=grid, radius=grid.R)
+    from_uniform = BesselZeroPlan(grid=grid).kspace_from_image(values=resampled + 0j)
+    from_grid = BesselZeroPlan(grid=grid).kspace_from_image(values=on_grid + 0j)
+    difference = np.linalg.norm(from_uniform - from_grid) / np.linalg.norm(from_grid)
+    return {
+        "inputs": {
+            "grid": MAZE_GRID,
+            "files": [MAZE_POLAR_FILENAME, MAZE_UNIFORM_POLAR_FILENAME],
+        },
+        "values": {"relative_l2": float(difference)},
+    }
+
+
+# ======================================================================================
+# Storage
+# ======================================================================================
+
+
+@dataclass(frozen=True)
+class Family:
+    """One regression fixture: the file it is stored in and how it is computed."""
+
+    filename: str
+    compute: Callable[[], dict[str, Any]]
+
+
+FAMILIES = {
+    "forward_errors": Family(
+        filename="forward_errors.json", compute=compute_forward_errors
+    ),
+    "kernel_oracle": Family(
+        filename="kernel_oracle.json", compute=compute_kernel_oracle
+    ),
+    "adequacy_fit_points": Family(
+        filename="adequacy_fit_points.json", compute=compute_adequacy_fit_points
+    ),
+    "maze_uniform_difference": Family(
+        filename="maze_uniform_difference.json",
+        compute=compute_maze_uniform_difference,
+    ),
+}
+
+
+def encode_complex(values: np.ndarray) -> dict[str, list]:
+    """Encode a complex array as JSON-ready nested lists of its two parts.
+
+    :param values: The array.
+    :type values: numpy.ndarray
+    :returns: ``{"real": ..., "imag": ...}``.
+    :rtype: dict[str, list]
+
+    """
+    return {"real": np.real(values).tolist(), "imag": np.imag(values).tolist()}
+
+
+def decode_complex(encoded: dict[str, list]) -> np.ndarray:
+    """Decode an array written by ``encode_complex``.
+
+    :param encoded: ``{"real": ..., "imag": ...}``.
+    :type encoded: dict[str, list]
+    :returns: The complex array.
+    :rtype: numpy.ndarray
+
+    """
+    return np.asarray(encoded["real"]) + 1j * np.asarray(encoded["imag"])
+
+
+def load_fixture(name: str) -> dict[str, Any]:
+    """Read a stored family.
+
+    :param name: A key of ``FAMILIES``.
+    :type name: str
+    :returns: The stored document (``family``, ``pypft_version``, ``inputs``,
+        ``values``).
+    :rtype: dict[str, Any]
+
+    """
+    path = FIXTURE_DIRECTORY / FAMILIES[name].filename
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def values_match(stored: Any, computed: Any) -> bool:
+    """Compare two JSON values, numbers within the recomputation tolerances.
+
+    :param stored: The stored value.
+    :type stored: Any
+    :param computed: The recomputed value.
+    :type computed: Any
+    :returns: Whether they match.
+    :rtype: bool
+
+    """
+    if isinstance(stored, dict) and isinstance(computed, dict):
+        return stored.keys() == computed.keys() and all(
+            values_match(stored[key], computed[key]) for key in stored
+        )
+    if isinstance(stored, list) and isinstance(computed, list):
+        return len(stored) == len(computed) and all(
+            values_match(a, b) for a, b in zip(stored, computed)
+        )
+    if isinstance(stored, float) and isinstance(computed, float):
+        return abs(stored - computed) <= RECOMPUTE_ATOL + RECOMPUTE_RTOL * abs(stored)
+    return stored == computed
+
+
+def document(name: str) -> dict[str, Any]:
+    """Compute a family and wrap it with its name and the producing version.
+
+    :param name: A key of ``FAMILIES``.
+    :type name: str
+    :returns: The document to store.
+    :rtype: dict[str, Any]
+
+    """
+    return {
+        "family": name,
+        "pypft_version": importlib.metadata.version("pypft"),
+        **FAMILIES[name].compute(),
+    }
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Write, or with ``--check`` verify, the selected families.
+
+    :param argv: Command-line arguments; ``None`` reads ``sys.argv``.
+    :type argv: collections.abc.Sequence[str] | None
+    :returns: The exit status: 1 when ``--check`` finds a mismatch, else 0.
+    :rtype: int
+
+    """
+    parser = argparse.ArgumentParser(description=DESCRIPTION)
+    parser.add_argument("--check", action="store_true", help="compare, do not write")
+    parser.add_argument(
+        "--family",
+        action="append",
+        choices=sorted(FAMILIES),
+        help="a family to process (repeatable; default every family)",
+    )
+    arguments = parser.parse_args(args=argv)
+    status = 0
+    for name in arguments.family or list(FAMILIES):
+        computed = document(name)
+        path = FIXTURE_DIRECTORY / FAMILIES[name].filename
+        if arguments.check:
+            stored = load_fixture(name)
+            matched = values_match(
+                stored["inputs"], computed["inputs"]
+            ) and values_match(stored["values"], computed["values"])
+            print(f"{name}: {'matches' if matched else 'MISMATCH'}")
+            status = status if matched else 1
+        else:
+            FIXTURE_DIRECTORY.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(computed, indent=1) + "\n", encoding="utf-8")
+            print(f"{name}: wrote {path}")
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

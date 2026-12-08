@@ -15,6 +15,8 @@ import pytest
 
 from pypft.dht import DHTImplementation
 
+from ..strategies import strategy_fixture
+
 SAMPLES_PATH = Path(__file__).resolve().parents[1] / "samples" / "lena.tif"
 
 #: Length of the vectors transformed in tests, chosen comfortably above the
@@ -31,8 +33,6 @@ SIGNAL_SIZE = 64
 #: ``tests.dht.tolerance.dht_tolerance`` instead of the flat RTOL/ATOL below
 #: once orders this high are involved.
 DHT_ORDERS = (0, 1, 4, 16, 32, 64)
-
-ALL_IMPLEMENTATIONS = tuple(DHTImplementation)
 
 #: Tolerance for SIGNAL_SIZE = 64 (> 30), matching baddour2019.md's own reported
 #: ~1e-7 orthogonality error in that regime (Eq. 37 discussion), with a ~10x
@@ -81,10 +81,8 @@ def lena_radial_profiles(lena_image: np.ndarray) -> list[np.ndarray]:
     return profiles
 
 
-@pytest.fixture(params=ALL_IMPLEMENTATIONS, ids=lambda impl: impl.name)
-def implementation(request: pytest.FixtureRequest) -> DHTImplementation:
-    """Each ``DHTImplementation`` strategy, in turn."""
-    return request.param
+#: Each ``DHTImplementation`` strategy, in turn.
+implementation = strategy_fixture(DHTImplementation)
 
 
 @pytest.fixture(params=DHT_ORDERS, ids=lambda n: f"n={n}")

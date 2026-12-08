@@ -28,7 +28,9 @@ REQUIRED_CHECKS = (
     "Quality gate (development Python, minimum dependencies)",
     "Tests matrix",
     "Source branch is develop",
+    "Release version is new",
 )
+RELEASE_NOTES_DIR = REPO_ROOT / "release_notes"
 
 
 # ========================================================================================
@@ -78,6 +80,34 @@ def test_source_check_runs_from_the_base_branch() -> None:
     assert "actions/checkout" not in text
     assert "head.ref != 'develop'" in text
     assert "head.repo.full_name != github.repository" in text
+
+
+def test_release_version_check_runs_no_pull_request_code() -> None:
+    """``pull_request_target`` checks out the base and runs only its script."""
+    text = (WORKFLOW_DIR / "release-version.yml").read_text(encoding="utf-8")
+    assert "pull_request_target:" in text
+    assert "ref: ${{ github.event.pull_request.base.sha }}" in text
+    assert "persist-credentials: false" in text
+    assert "./scripts/Test-ReleaseVersion.ps1" in text
+
+
+def test_every_push_to_main_publishes() -> None:
+    """A merge into ``main`` is a release: ``publish.yml`` runs on its pushes."""
+    text = (WORKFLOW_DIR / "publish.yml").read_text(encoding="utf-8")
+    assert "push:\n    branches: [main]" in text
+    assert "release:\n    types" not in text
+    assert "./scripts/New-GitHubRelease.ps1" in text
+    assert "environment:\n      name: pypi" in text
+
+
+def test_current_version_has_a_release_note() -> None:
+    """The version in ``pyproject.toml`` has its ``release_notes/<version>.md``."""
+    match = re.search(
+        pattern=r'(?m)^version = "(\d+\.\d+\.\d+)"',
+        string=(REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"),
+    )
+    assert match is not None
+    assert (RELEASE_NOTES_DIR / f"{match.group(1)}.md").is_file()
 
 
 # ========================================================================================

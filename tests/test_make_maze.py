@@ -10,8 +10,12 @@ import pytest
 from PIL import Image
 
 import pypft
+from pypft.bessel_zero.grid import (
+    AdequacyWarning,
+)
 from pypft.dft import harmonics
-from pypft.grid import AdequacyWarning
+
+from .fixture_store import load_fixture
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _SCRIPT_PATH = _REPO_ROOT / "scripts" / "make_maze.py"
@@ -205,7 +209,7 @@ def test_draw_maze_rejects_wall_thickness_of_a_full_ring() -> None:
 
 def test_sample_maze_on_grid_rejects_n_angular_not_a_sector_multiple() -> None:
     maze = _carve(max_sectors=16)
-    grid = pypft.PolarGrid(n_radial=8, n_angular=40, R=1.0)
+    grid = pypft.BesselZeroGrid(n_radial=8, n_angular=40, R=1.0)
     with pytest.raises(ValueError):
         make_maze.sample_maze_on_grid(
             maze, grid=grid, maze_fraction=0.95, wall_thickness=0.25
@@ -216,7 +220,7 @@ def test_sample_maze_on_grid_rejects_n_angular_not_a_sector_multiple() -> None:
 def test_sample_maze_on_grid_rejects_maze_fraction_outside_unit_interval(
     maze_fraction: float,
 ) -> None:
-    grid = pypft.PolarGrid(n_radial=8, n_angular=48, R=1.0)
+    grid = pypft.BesselZeroGrid(n_radial=8, n_angular=48, R=1.0)
     with pytest.raises(ValueError):
         make_maze.sample_maze_on_grid(
             _carve(max_sectors=16),
@@ -286,6 +290,7 @@ def _generate_defaults(output_dir: Path) -> None:
         make_maze.main(argv=["--output-dir", str(output_dir)])
 
 
+@pytest.mark.slow
 def test_defaults_reproduce_committed_fixture(tmp_path: Path) -> None:
     _generate_defaults(output_dir=tmp_path)
 
@@ -305,29 +310,27 @@ def test_defaults_reproduce_committed_fixture(tmp_path: Path) -> None:
     assert (tmp_path / make_maze.CARTESIAN_FILENAME).is_file()
 
 
-#: Measured relative L2 difference between ``forward_pft`` of the resampled uniform
-#: fixture and ``forward_pft`` of the on-grid fixture: 7.8e-3 (7.0e-2 between the
-#: two spatial arrays themselves). The walls are discontinuous, so a cubic spline
-#: rings at every wall a spoke crosses; that, not the transform, is the difference.
-#: Allowed here with a margin of ~2.6x.
+#: Allowed relative L2 difference between ``kspace_from_image`` of the resampled uniform
+#: fixture and ``kspace_from_image`` of the on-grid fixture. The walls are discontinuous, so
+#: a cubic spline rings at every wall a spoke crosses; that, not the transform, is
+#: the difference (7.0e-2 between the two spatial arrays themselves). The measured
+#: value is stored in ``tests/regression/maze_uniform_difference.json`` (7.8e-3) and
+#: recomputed in the slow tier; this allows a margin of ~2.6x.
 _UNIFORM_FIXTURE_RTOL = 2e-2
 
 
 def test_resampled_uniform_fixture_transforms_like_the_on_grid_fixture() -> None:
-    on_grid = np.asarray(Image.open(_SAMPLES_DIR / make_maze.POLAR_FILENAME))
-    uniform = np.asarray(Image.open(_SAMPLES_DIR / make_maze.UNIFORM_POLAR_FILENAME))
-    grid = pypft.PolarGrid(
-        n_radial=make_maze.DEFAULT_N_RADIAL,
-        n_angular=make_maze.DEFAULT_N_ANGULAR,
-        R=make_maze.DEFAULT_RADIUS,
-    )
-    resampled = pypft.resample_uniform_polar(
-        values=uniform, grid=grid, radius=make_maze.DEFAULT_RADIUS
-    )
-    from_uniform = pypft.forward_pft(f=resampled + 0j, grid=grid)
-    from_grid = pypft.forward_pft(f=on_grid + 0j, grid=grid)
-    difference = np.linalg.norm(from_uniform - from_grid) / np.linalg.norm(from_grid)
-    assert difference < _UNIFORM_FIXTURE_RTOL
+    stored = load_fixture("maze_uniform_difference")
+    assert stored["inputs"]["grid"] == {
+        "n_radial": make_maze.DEFAULT_N_RADIAL,
+        "n_angular": make_maze.DEFAULT_N_ANGULAR,
+        "R": make_maze.DEFAULT_RADIUS,
+    }
+    assert stored["inputs"]["files"] == [
+        make_maze.POLAR_FILENAME,
+        make_maze.UNIFORM_POLAR_FILENAME,
+    ]
+    assert stored["values"]["relative_l2"] < _UNIFORM_FIXTURE_RTOL
 
 
 # ========================================================================================
@@ -348,7 +351,7 @@ def test_sample_maze_rings_agrees_with_the_cartesian_ring_sampler() -> None:
     n_radial, n_angular, size = 64, 48, 512
     rings = make_maze.sample_maze_rings(
         maze,
-        grid=pypft.PolarGrid(n_radial=n_radial, n_angular=n_angular, R=1.0),
+        grid=pypft.BesselZeroGrid(n_radial=n_radial, n_angular=n_angular, R=1.0),
         maze_fraction=0.95,
         wall_thickness=0.25,
         n_quadrature=512,
@@ -357,7 +360,7 @@ def test_sample_maze_rings_agrees_with_the_cartesian_ring_sampler() -> None:
         maze, size=size, radius=1.0, maze_fraction=0.95, wall_thickness=0.25
     )
     # The same rings in pixels: draw_maze_cartesian spans [-R, R] over size pixels.
-    pixel_grid = pypft.PolarGrid(
+    pixel_grid = pypft.BesselZeroGrid(
         n_radial=n_radial, n_angular=n_angular, R=(size - 1) / 2
     )
     cartesian = pypft.sample_harmonics_cartesian(
@@ -370,7 +373,7 @@ def test_sample_maze_rings_agrees_with_the_cartesian_ring_sampler() -> None:
 
 
 def test_sample_maze_rings_of_a_real_maze_is_conjugate_symmetric() -> None:
-    grid = pypft.PolarGrid(n_radial=16, n_angular=48, R=1.0)
+    grid = pypft.BesselZeroGrid(n_radial=16, n_angular=48, R=1.0)
     rings = make_maze.sample_maze_rings(
         _carve(rings=4, max_sectors=16),
         grid=grid,
@@ -394,7 +397,7 @@ def test_sample_maze_rings_rejects_invalid_quadrature(
     with pytest.raises(error):
         make_maze.sample_maze_rings(
             _carve(rings=4, max_sectors=16),
-            grid=pypft.PolarGrid(n_radial=8, n_angular=48, R=1.0),
+            grid=pypft.BesselZeroGrid(n_radial=8, n_angular=48, R=1.0),
             maze_fraction=0.95,
             wall_thickness=0.25,
             n_quadrature=n_quadrature,

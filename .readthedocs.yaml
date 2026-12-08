@@ -5,6 +5,16 @@ build:
   tools:
     python: "3.14"
   jobs:
+    post_checkout:
+      # Pull-request builds only for pull requests into main: exit code 183 tells
+      # Read the Docs to cancel the build, skipping pull requests into develop. If
+      # GitHub's API cannot be read, the build goes ahead.
+      - |
+        if [ "$READTHEDOCS_VERSION_TYPE" = "external" ]; then
+          base=$(curl -fsS "https://api.github.com/repos/GhDamghani/PyPFT/pulls/$READTHEDOCS_VERSION_NAME" \
+            | python -c "import json, sys; print(json.load(sys.stdin)['base']['ref'])" || true)
+          if [ "$base" = "develop" ]; then exit 183; fi
+        fi
     post_create_environment:
       - pip install uv
     post_install:
@@ -12,7 +22,7 @@ build:
       # one) so the `sphinx-build` RTD invokes afterwards can see the result.
       - UV_PROJECT_ENVIRONMENT=$READTHEDOCS_VIRTUALENV_PATH uv sync --group dev
     pre_build:
-      # The docs build executes the notebooks; 09_experimental_data reads this
+      # The docs build executes the notebooks; 03_experimental_data and bz_06_measured_kspace read this
       # downloaded sample.
       - python -m pypft.samples --directory tests/samples
     build:

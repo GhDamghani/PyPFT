@@ -60,12 +60,31 @@ jobs:
       - run: uv run --no-sync pytest
       - run: ./scripts/Test-Notebooks.ps1 -NoSync
 
+  # Tests marked slow, excluded from every plain `pytest` run, once on the
+  # development setup: .python-version's interpreter at the dependency floors.
+  slow-tests:
+    name: Slow tests (development Python, minimum dependencies)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - uses: actions/cache@v4
+        with:
+          path: tests/samples/P01_slc1_phs1_lins196_cols416_cha4.mat
+          key: test-samples-${{ hashFiles('src/pypft/samples/**') }}
+      - run: uv run python -m pypft.samples --directory tests/samples
+      - run: uv run pytest -m slow --durations=0
+
   # One check for branch rulesets to require, whatever the matrix legs are named.
   tests-matrix:
     name: Tests matrix
-    needs: [tests]
+    needs: [tests, slow-tests]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - if: needs.tests.result != 'success'
+      - if: needs.tests.result != 'success' || needs.slow-tests.result != 'success'
         run: exit 1

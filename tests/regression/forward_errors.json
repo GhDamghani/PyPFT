@@ -1,0 +1,57 @@
+{
+ "family": "forward_errors",
+ "pypft_version": "0.15.0",
+ "inputs": {
+  "R": 40.0
+ },
+ "values": [
+  {
+   "n_angular": 15,
+   "n_radial": 382,
+   "average_db": -63.80310642891967,
+   "max_db": -8.384150554630368
+  },
+  {
+   "n_angular": 16,
+   "n_radial": 382,
+   "average_db": -62.386539390378346,
+   "max_db": -7.718252990428722
+  },
+  {
+   "n_angular": 17,
+   "n_radial": 382,
+   "average_db": -61.91937942393883,
+   "max_db": -7.147906829679047
+  },
+  {
+   "n_angular": 15,
+   "n_radial": 766,
+   "average_db": -88.36847087185593,
+   "max_db": -14.949633231775802
+  },
+  {
+   "n_angular": 32,
+   "n_radial": 382,
+   "average_db": -52.046007678906356,
+   "max_db": -0.6529488946165091
+  },
+  {
+   "n_angular": 32,
+   "n_radial": 766,
+   "average_db": -76.7627441804293,
+   "max_db": -7.719671166898446
+  },
+  {
+   "n_angular": 64,
+   "n_radial": 382,
+   "average_db": -41.399418559779804,
+   "max_db": 6.930046928952802
+  },
+  {
+   "n_angular": 64,
+   "n_radial": 766,
+   "average_db": -65.25410697679186,
+   "max_db": -0.6608080938788146
+  }
+ ]
+}

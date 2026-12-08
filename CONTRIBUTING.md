@@ -82,8 +82,8 @@ To add or upgrade a dependency, don't hand-edit the version pins; use `uv add "<
 - `pyright`: static type checking.
 - `vulture`, `pytest-vulture`: dead-code detection.
 - `pytest`, `pytest-benchmark`, `pytest-cov`: tests, benchmarks, and coverage.
-- `pre-commit`: runs the notebook-stripping commit hook (`.pre-commit-config.yaml`, which calls `scripts/strip_notebook.py`).
-- `nbmake`: executes and checks every tutorial notebook as part of the test suite.
+- `pre-commit`: runs the commit hooks (`.pre-commit-config.yaml`): notebook stripping (`scripts/strip_notebook.py`) and Markdown table prettifying (`scripts/prettify_markdown_tables.py`).
+- `nbmake`: executes and checks every tutorial notebook (`scripts/Test-Notebooks.ps1`).
 - `sphinx`, `furo`, `myst-nb`: the documentation build.
 - `notebook`, `ipython`, `ipdb`: interactive work, notebook authoring, and debugging.
 - `pyment`: generates reStructuredText docstring templates from signatures.
@@ -97,10 +97,16 @@ The project does not ship editor configuration. If you use VS Code, these extens
 
 ## Running tests and the quality gate
 
-- Run the whole test suite (this also executes every notebook under `notebooks/` via `nbmake`):
+- Run the test suite (every test except those marked `slow`):
 
   ```bash
   uv run pytest
+  ```
+
+- Run the slow tests, which take seconds each and run in their own CI job:
+
+  ```bash
+  uv run pytest -m slow
   ```
 
 - Run a single test:
@@ -115,7 +121,7 @@ The project does not ship editor configuration. If you use VS Code, these extens
   uv run pytest --nbmake notebooks/
   ```
 
-- Run the full quality gate — the same script CI runs (pytest, the notebook suite, `black --check`, `isort --check-only`, `flake8`, `pyright`, `vulture`, the docs build, and `uv build`, stopping at the first failure):
+- Run the full quality gate — the same script CI runs (pytest, `black --check`, `isort --check-only`, `flake8`, `pyright`, `vulture`, the docs build, which executes every notebook, and `uv build`, stopping at the first failure):
 
   ```powershell
   ./scripts/Invoke-QualityGate.ps1
@@ -135,7 +141,7 @@ The project does not ship editor configuration. If you use VS Code, these extens
 
   `benchmarks/run_dft_benchmarks.py` and `benchmarks/run_pft_benchmarks.py` work the same way.
 
-- Regenerate the maze test fixture (`tests/samples/maze_polar.tif`, with `maze_uniform_polar.tif`, `maze_cartesian.png` and `maze_source.png` next to it). `scripts/make_maze.py` carves a perfect circular maze (concentric rings of cells around a courtyard) from a fixed seed and evaluates its walls analytically twice: at a `PolarGrid`'s own sample points (`maze_polar.tif`, which feeds `forward_pft` directly) and on a uniform polar grid with the same spokes and sample counts (`maze_uniform_polar.tif`, which goes through `resample_uniform_polar` first). A third helper, `sample_maze_rings`, computes the maze's harmonics on each harmonic's own true rings, the input of the ring-consistent route (`forward_pft_ring`); it writes no file, so the route's input is generated on the fly by the notebook and tests. The script writes all four files; its defaults reproduce the committed files exactly, which `tests/test_make_maze.py` checks. The default grid triggers `check_adequacy`'s warning, which is expected: the maze is a display and regression image, not an accuracy reference.
+- Regenerate the maze test fixture (`tests/samples/maze_polar.tif`, with `maze_uniform_polar.tif`, `maze_cartesian.png` and `maze_source.png` next to it). `scripts/make_maze.py` carves a perfect circular maze (concentric rings of cells around a courtyard) from a fixed seed and evaluates its walls analytically twice: at a `BesselZeroGrid`'s own sample points (`maze_polar.tif`, which feeds `kspace_from_image` directly) and on a uniform polar grid with the same spokes and sample counts (`maze_uniform_polar.tif`, which goes through `resample_uniform_polar` first). A third helper, `sample_maze_rings`, computes the maze's harmonics on each harmonic's own true rings, the input of the ring-consistent route (`forward_pft_ring`); it writes no file, so the route's input is generated on the fly by the notebook and tests. The script writes all four files; its defaults reproduce the committed files exactly, which `tests/test_make_maze.py` checks. The default grid triggers `check_adequacy`'s warning, which is expected: the maze is a display and regression image, not an accuracy reference.
 
   ```bash
   uv run python scripts/make_maze.py
@@ -150,6 +156,11 @@ The project does not ship editor configuration. If you use VS Code, these extens
   ```
 
 Tests live under `tests/`, mirroring the package layout of `src/pypft/` (e.g. `tests/dht/` for `src/pypft/dht/`). Warnings are errors in the test suite, so any `warnings.warn` in `src/` needs a matching `pytest.warns` test.
+
+- **Every implementation is tested.** An algorithm with several implementations names them in an enum (`DHTImplementation`, `DFTImplementation`, `PFTImplementation`); its tests run over every member through `tests/strategies.py` (`over_strategies` for one test, `strategy_fixture` for a suite's `implementation` fixture), so a new implementation inherits every test and a failure names it.
+- **Oracles live in `tests/oracles/`.** An independent reference implementation used only by tests (such as `bessel_zero_kernel.py`, the PFT built as one explicit matrix) belongs there, never in `src/`.
+- **Slow tests are marked.** A test that takes more than about a second gets `@pytest.mark.slow`; plain `uv run pytest` skips it, and CI's "Slow tests" job runs it.
+- **Expensive references are stored, not recomputed.** An oracle output, measured error or fit point that costs more than the test using it lives in `tests/regression/` as a JSON file written by `uv run python scripts/make_regression_fixtures.py` (`--check` compares without writing). Fast tests read it through `tests/fixture_store.py`; one slow test per family recomputes it and must match. Regenerate only when the mathematics deliberately changes, in its own commit.
 
 ## Conventions
 
@@ -203,11 +214,11 @@ def process(val1: int, val2: int) -> float:
 
 ### Keyword arguments
 
-Wherever a call site can pass an argument by keyword, it should: prefer `PolarGrid(n_radial=383, n_angular=15, R=40.0)` over `PolarGrid(383, 15, 40.0)`. This applies to calls into PyPFT's own API and to third-party calls (NumPy, SciPy, and so on). The only exemptions are callees whose own signature forces positional-only arguments.
+Wherever a call site can pass an argument by keyword, it should: prefer `BesselZeroGrid(n_radial=383, n_angular=15, R=40.0)` over `BesselZeroGrid(383, 15, 40.0)`. This applies to calls into PyPFT's own API and to third-party calls (NumPy, SciPy, and so on). The only exemptions are callees whose own signature forces positional-only arguments.
 
 ### Type annotations and validators
 
-Every function signature carries type annotations, and every public input is validated. Validators for shared and third-party types live in `src/pypft/utils/validators.py`; read its module docstring before adding one. Validators for types defined inside PyPFT live on the class where that type is defined (for example, `PolarGrid`'s own type-validator lives in `src/pypft/grid.py`), to avoid circular imports. Type-validators are named `type_is_<typename>` and raise `TypeError`; value-validators are named `value_<is|has|should|...>_<condition>` and raise `ValueError`.
+Every function signature carries type annotations, and every public input is validated. Validators for shared and third-party types live in `src/pypft/utils/validators.py`; read its module docstring before adding one. Validators for types defined inside PyPFT live on the class where that type is defined (for example, `BesselZeroGrid`'s own type-validator lives in `src/pypft/bessel_zero/grid.py`), to avoid circular imports. Type-validators are named `type_is_<typename>` and raise `TypeError`; value-validators are named `value_<is|has|should|...>_<condition>` and raise `ValueError`.
 
 ### Docstrings
 
@@ -236,7 +247,7 @@ A tutorial notebook that states a result from a paper cites it with a numbered l
 Tutorial notebooks are read as documentation, top to bottom, so they follow a few more rules:
 
 - Write each Markdown paragraph and each list item on a single source line. Don't wrap lines by hand; the viewer wraps them.
-- Render math with `$...$` inline and `$$...$$` for display equations. Backticks are for Python identifiers only, such as `grid.r` or `forward_pft`, never for formulas.
+- Render math with `$...$` inline and `$$...$$` for display equations. Backticks are for Python identifiers only, such as `grid.r` or `kspace_from_image`, never for formulas.
 - Give every code cell a short comment per logical step (build the grid, sample, transform, compare, plot), so the cell reads on its own.
 - When a cell's point is a shape, a distribution, or an error pattern, plot it; a bare printed number only supplements a figure or serves as a pass/fail check.
 - In a notebook that draws figures, start the first code cell with `%matplotlib inline`, after a one-line comment saying it draws each figure below the cell that makes it, so figures appear inline whatever backend the viewer's kernel defaults to.
@@ -244,6 +255,14 @@ Tutorial notebooks are read as documentation, top to bottom, so they follow a fe
 - Describe PyPFT's own conventions only. Don't name the libraries PyPFT uses internally for image resampling, or compare PyPFT's conventions to theirs.
 
 `tests/test_notebook_style.py` checks the first two rules and the `%matplotlib inline` rule, and `tests/test_no_backend_mentions.py` checks the last one, for every notebook under `notebooks/`. `tests/test_no_backend_mentions.py` also checks `README.md`, `CONTRIBUTING.md`, and the pages under `docs/`.
+
+### Markdown tables
+
+Every table in a tracked Markdown file is prettified: each cell padded to its column's widest cell, the delimiter row dashed to the same width, alignment colons kept. This is the format of the Markdown Table Prettifier extension (`darkriszty.markdown-table-prettify`), so formatting a table there gives the same result. The `prettify-markdown-tables` commit hook applies it. To prettify every tracked Markdown file by hand, or only check them (`--check` exits 1 if any file would change):
+
+```powershell
+python scripts/prettify_markdown_tables.py --check
+```
 
 ### Spelling
 
@@ -286,4 +305,4 @@ Sections are marked with `# ` followed by a sectioning character repeated to the
 3. Run `./scripts/Invoke-QualityGate.ps1` and make sure it passes.
 4. Push your branch and open a pull request against `develop`, describing what changed and why. CI runs the same quality gate, plus the tests on every supported Python at both ends of the dependency range.
 
-Releases are the maintainer's: a `develop → main` pull request, which only `develop` from this repository may open (the "Source branch is develop" check), merged by a merge commit, then a GitHub Release published from `main`.
+Releases are the maintainer's, and every merge into `main` is one. A `Bump version to X.Y.Z` pull request into `develop` raises the version in `pyproject.toml` and adds the release note `release_notes/X.Y.Z.md`. Then a `develop → main` pull request, which only `develop` from this repository may open (the "Source branch is develop" check) and only with a new version and its note (the "Release version is new" check), is merged by a merge commit. The merge tags `vX.Y.Z`, publishes the GitHub Release with that note, and uploads to PyPI once the `pypi` environment is approved (`.github/workflows/publish.yml`).

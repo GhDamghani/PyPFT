@@ -82,8 +82,9 @@ Run the quality gate
 --------------------
 
 The quality gate is the same script CI runs. It runs the test
-suite, the notebooks, the formatters and linters, the type checker, the dead-code check,
-the documentation build, and the package build, stopping at the first failure::
+suite, the formatters and linters, the type checker, the dead-code check, the
+documentation build (which executes every notebook), and the package build, stopping at
+the first failure::
 
    ./scripts/Invoke-QualityGate.ps1
 
@@ -91,6 +92,10 @@ The script needs PowerShell 7 (``pwsh``), available on Windows, Linux, and macOS
 test suite alone runs with::
 
    uv run pytest
+
+Tests marked ``slow`` are skipped by default; run them with::
+
+   uv run pytest -m slow
 
 Build the documentation
 -----------------------
@@ -104,8 +109,9 @@ The rendered pages land in ``docs/_build/``; open ``docs/_build/index.html`` in 
 Run a single notebook
 ---------------------
 
-The tutorial notebooks live in ``notebooks/`` and are executed by ``nbmake`` as part of the
-test suite. To execute and check just one of them::
+The tutorial notebooks live in ``notebooks/`` and are executed by the documentation build
+and, in CI, by ``nbmake`` on every supported Python. To execute and check just one of
+them::
 
    uv run pytest --nbmake notebooks/00_installation_and_quickstart.ipynb
 

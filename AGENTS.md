@@ -7,7 +7,9 @@ apply to every agent and override any default behavior.
 ## Branches
 
 - `main` takes no commits. It changes only when the maintainer merges a
-  `develop → main` pull request (a release, merge commit only).
+  `develop → main` pull request (merge commit only). Every merge into `main` is a
+  release: the pull request must raise the version and add
+  `release_notes/<version>.md`, and the merge tags, releases and publishes it.
 - `develop` changes only by merging pull requests.
 - Work on a feature branch created from `develop`, and open the pull request into
   `develop`. Push the feature branch with an explicit refspec,
