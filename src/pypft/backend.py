@@ -19,6 +19,7 @@ input or its result, only ``xp.``, where ``xp = array_namespace(values)``.
 """
 
 from collections.abc import Hashable
+from dataclasses import dataclass, field
 from types import ModuleType
 from typing import Any
 
@@ -27,8 +28,44 @@ import numpy as np
 #: The optional extra that installs ``array-api-compat``.
 GPU_EXTRA = "gpu"
 
-#: The device key of a NumPy array: NumPy arrays live on the CPU only.
-NUMPY_DEVICE = "cpu"
+
+@dataclass(frozen=True)
+class Device:
+    """The device an array lives on, hashable whatever its library.
+
+    Equal and hashed by ``key`` alone, so it can key a cache of per-device
+    copies; ``native`` is the library's own device object, passed back to that
+    library. Some libraries' device objects are not hashable (CuPy's), so the
+    key falls back to the object's type and ``repr``.
+
+    :param key: A hashable identity of the device.
+    :type key: Hashable
+    :param native: The library's own device object.
+    :type native: Any
+    """
+
+    key: Hashable
+    native: Any = field(compare=False, hash=False)
+
+    @classmethod
+    def of(cls, native: Any) -> "Device":
+        """Wrap a library's device object.
+
+        :param native: The library's own device object.
+        :type native: Any
+        :returns: The wrapped device.
+        :rtype: Device
+
+        """
+        try:
+            hash(native)
+        except TypeError:
+            return cls(key=(type(native).__qualname__, repr(native)), native=native)
+        return cls(key=native, native=native)
+
+
+#: The device of every NumPy array: NumPy arrays live on the CPU only.
+NUMPY_DEVICE = Device(key="cpu", native="cpu")
 
 
 class BackendUnavailableError(ImportError):
@@ -104,25 +141,25 @@ def array_namespace(value: Any) -> ModuleType:
     return _array_api_compat().array_namespace(value)
 
 
-def device(value: Any) -> Hashable:
+def device(value: Any) -> Device:
     """Return the device ``value`` lives on, usable as a cache key.
 
     :param value: An array, already type-validated by ``type_is_array``.
     :type value: Any
     :returns: ``NUMPY_DEVICE`` for a NumPy array; otherwise ``value``'s own
-        device object.
-    :rtype: Hashable
+        device, wrapped.
+    :rtype: Device
     :raises BackendUnavailableError: If ``value`` is not a NumPy array and
         ``array-api-compat`` is not installed.
 
     """
     if is_numpy_array(value):
         return NUMPY_DEVICE
-    return _array_api_compat().device(value)
+    return Device.of(native=_array_api_compat().device(value))
 
 
 def from_numpy(
-    value: np.ndarray, *, namespace: ModuleType, device: Hashable, dtype: Any
+    value: np.ndarray, *, namespace: ModuleType, device: Device, dtype: Any
 ) -> Any:
     """Copy a plan's NumPy array into ``namespace`` on ``device``.
 
@@ -131,7 +168,7 @@ def from_numpy(
     :param namespace: The target array namespace, from ``array_namespace``.
     :type namespace: ModuleType
     :param device: The target device, from ``device``.
-    :type device: Hashable
+    :type device: Device
     :param dtype: The target dtype, a member of ``namespace``.
     :type dtype: Any
     :returns: The copy.
@@ -141,4 +178,4 @@ def from_numpy(
     if namespace is np:
         # NumPy before 2.0 takes no device argument; its only device is the CPU.
         return np.asarray(value, dtype=dtype)
-    return namespace.asarray(value, dtype=dtype, device=device)
+    return namespace.asarray(value, dtype=dtype, device=device.native)

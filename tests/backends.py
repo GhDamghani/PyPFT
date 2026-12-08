@@ -23,8 +23,11 @@ ARRAY_API_STRICT = "array_api_strict"
 CUPY = "cupy"
 TORCH = "torch"
 
-#: Every library, NumPy first.
-BACKENDS = (NUMPY, ARRAY_API_STRICT, CUPY, TORCH)
+#: Every library, NumPy first. PyTorch precedes CuPy: on Windows, PyTorch's complex
+#: CUDA matmul crashes the process once CuPy has loaded its own CUDA libraries first
+#: (PyTorch 2.14.1+cu130 with cupy-cuda13x 14.2.0), a conflict between the two
+#: packages' bundled CUDA libraries that this order avoids.
+BACKENDS = (NUMPY, ARRAY_API_STRICT, TORCH, CUPY)
 
 #: The libraries other than NumPy, which reach PyPFT through ``array-api-compat``.
 NON_NUMPY_BACKENDS = BACKENDS[1:]

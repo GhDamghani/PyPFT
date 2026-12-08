@@ -19,7 +19,6 @@ rank, so a layer with a different layout can apply the same step on whichever ax
 it names; the plan fixes PyPFT's own ``(radial, angular[, batch])`` layout.
 """
 
-from collections.abc import Hashable
 from enum import Enum, auto
 from functools import lru_cache
 from types import ModuleType
@@ -223,7 +222,7 @@ def _stacked_kernel_and_factors_on(
     grid: BesselZeroGrid,
     direction: Direction,
     namespace: ModuleType,
-    device: Hashable,
+    device: backend.Device,
 ) -> tuple[Any, Any]:
     """Copy ``_stacked_kernel_and_factors``'s stack into a non-NumPy namespace.
 
@@ -241,7 +240,7 @@ def _stacked_kernel_and_factors_on(
         ``pypft.backend.array_namespace``.
     :type namespace: ModuleType
     :param device: The target device, from ``pypft.backend.device``.
-    :type device: Hashable
+    :type device: pypft.backend.Device
     :returns: The kernel stack and the per-harmonic factors, in ``namespace``
         on ``device``.
     :rtype: tuple[Any, Any]
