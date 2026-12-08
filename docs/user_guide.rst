@@ -37,6 +37,35 @@ Prolate (coming 0.17)  A fit of measured uniform polar k-space through prolate/Z
 The tutorials follow the same split: a shared series for what every method uses, then
 one series per method.
 
+Array libraries and devices
+---------------------------
+
+Plans are built on the CPU in ``float64`` NumPy arrays. Applying one is written against
+the array API standard (``pypft.backend``), so the arithmetic can run in the input's own
+array library and on its own device. So far this covers the Bessel-zero method's radial
+step, ``scaled_hankel`` with ``PFTImplementation.STACKED_KERNEL`` (the default): given a
+CuPy or PyTorch array, it returns one of the same library on the same device, the kernel
+stack copied there once and cached. The angular DFT and the plan's
+``kspace_from_image``/``image_from_kspace`` take NumPy arrays only.
+
+A NumPy array needs nothing extra. Any other library needs the ``gpu`` extra, which
+installs ``array-api-compat``; the array library itself is never a PyPFT dependency:
+
+.. code-block:: bash
+
+   pip install "pypft[gpu]"
+
+.. code-block:: python
+
+   import torch
+   from pypft.axes import PolarAxis
+   from pypft.bessel_zero import Direction, scaled_hankel
+
+   harmonics = torch.zeros((grid.n_radial, grid.n_angular), dtype=torch.complex128,
+                           device="cuda")
+   transformed = scaled_hankel(values=harmonics, grid=grid, direction=Direction.FORWARD,
+                               axis=PolarAxis.RADIAL, angular_axis=PolarAxis.ANGULAR)
+
 The discrete Hankel transform
 -----------------------------
 
