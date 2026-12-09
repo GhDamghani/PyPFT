@@ -57,9 +57,17 @@ Each step of the Bessel-zero method can be called on its own, and typed signal o
 pip install pypft
 ```
 
-PyPFT supports CPython 3.12, 3.13 and 3.14 on Windows, macOS and Linux. To apply the
-Bessel-zero method's radial step to CuPy or PyTorch arrays on their own device, install
-the `gpu` extra (`pip install "pypft[gpu]"`) next to the array library of your choice.
+PyPFT is on [PyPI](https://pypi.org/project/PyPFT/) and supports CPython 3.12, 3.13 and 3.14 on Windows, macOS and Linux.
+
+## GPU arrays
+
+The Bessel-zero method's default radial step (`STACKED_KERNEL`) is written against the [array API](https://data-apis.org/array-api/), so it runs on a CuPy or PyTorch array in that library, on that array's own device, and returns an array of the same kind. Install the `gpu` extra next to the array library of your choice; the library itself is never a dependency:
+
+```bash
+pip install "pypft[gpu]"
+```
+
+Plans are still built on the CPU in `float64` NumPy and copied to the device once per grid and device. GPU results match NumPy to rounding error. The angular DFT, the full plan calls, the domain chain and the `HARMONIC_LOOP` implementation stay NumPy only.
 
 ## Quickstart
 
