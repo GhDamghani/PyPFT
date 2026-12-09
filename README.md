@@ -67,7 +67,7 @@ The Bessel-zero method's default radial step (`STACKED_KERNEL`) is written again
 pip install "pypft[gpu]"
 ```
 
-Plans are still built on the CPU in `float64` NumPy and copied to the device once per grid and device. On a 128 × 31 grid with a batch of 64 samples, one radial step takes 3.9 ms in NumPy and about 0.9 ms with PyTorch or CuPy on an RTX 5060 Ti, matching NumPy to 8.2e-16 relative. The angular DFT, the full plan calls, the domain chain and the `HARMONIC_LOOP` implementation stay NumPy only.
+Plans are still built on the CPU in `float64` NumPy and copied to the device once per grid and device. GPU results match NumPy to rounding error. The angular DFT, the full plan calls, the domain chain and the `HARMONIC_LOOP` implementation stay NumPy only.
 
 ## Quickstart
 
