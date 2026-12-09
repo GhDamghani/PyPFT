@@ -79,6 +79,12 @@ pypft.bessel_zero.viz
 .. automodule:: pypft.bessel_zero.viz
    :members:
 
+pypft.prolate
+-------------
+
+.. automodule:: pypft.prolate
+   :members:
+
 pypft.ring
 ----------
 

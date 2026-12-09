@@ -41,6 +41,7 @@ from pypft.bessel_zero.resample import resample_uniform_polar  # noqa: E402
 from pypft.bessel_zero.transform import Direction  # noqa: E402
 from tests.fixtures import gaussian_F, gaussian_f  # noqa: E402
 from tests.oracles.bessel_zero_kernel import kernel_matrix  # noqa: E402
+from tests.oracles.prolate_nystrom import singular_values  # noqa: E402
 
 DESCRIPTION = "Write the regression fixtures under tests/regression/."
 FIXTURE_DIRECTORY = REPO_ROOT / "tests" / "regression"
@@ -240,6 +241,39 @@ def compute_maze_uniform_difference() -> dict[str, Any]:
     }
 
 
+# --------------------------------------------------------------------------------------
+# Disk prolates: Nystrom singular values
+# --------------------------------------------------------------------------------------
+
+#: Bandwidth and orders of the paper's independent singular-value check.
+PROLATE_NYSTROM_BANDWIDTH = 40.0
+PROLATE_NYSTROM_ORDERS = (0, 10, 30)
+#: Only the singular values above this are stored: below it the discretization's
+#: rounding (about 1e-14 absolute) dominates.
+PROLATE_NYSTROM_FLOOR = 1e-10
+
+
+def compute_prolate_nystrom() -> dict[str, Any]:
+    """Nystrom ``|c mu|`` of the disk prolates above the floor, per order.
+
+    :returns: The family's inputs and values.
+    :rtype: dict[str, Any]
+
+    """
+    values = {}
+    for order in PROLATE_NYSTROM_ORDERS:
+        amplitudes = singular_values(order=order, bandwidth=PROLATE_NYSTROM_BANDWIDTH)
+        values[str(order)] = amplitudes[amplitudes > PROLATE_NYSTROM_FLOOR].tolist()
+    return {
+        "inputs": {
+            "bandwidth": PROLATE_NYSTROM_BANDWIDTH,
+            "orders": list(PROLATE_NYSTROM_ORDERS),
+            "floor": PROLATE_NYSTROM_FLOOR,
+        },
+        "values": values,
+    }
+
+
 # ======================================================================================
 # Storage
 # ======================================================================================
@@ -266,6 +300,9 @@ FAMILIES = {
     "maze_uniform_difference": Family(
         filename="maze_uniform_difference.json",
         compute=compute_maze_uniform_difference,
+    ),
+    "prolate_nystrom": Family(
+        filename="prolate_nystrom.json", compute=compute_prolate_nystrom
     ),
 }
 
