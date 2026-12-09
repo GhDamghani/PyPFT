@@ -588,7 +588,8 @@ class ProlatePlan:
             )
         NumpyValidator.value_is_finite(value=values)
         batched = values.ndim > POLAR_SAMPLE_NDIM
-        stacked = values if batched else values[..., np.newaxis]
+        # Double precision throughout, whatever the input's precision.
+        stacked = (values if batched else values[..., np.newaxis]).astype(np.complex128)
         spectrum = angular_dft(x=stacked, axis=PolarAxis.ANGULAR) / layout.n_angular
         columns = _column_indices(
             harmonic_range=self.harmonics, n_angular=layout.n_angular
@@ -763,7 +764,10 @@ class ProlatePlan:
         model = self.synthesize_kspace(
             spectrum=self.analyze(values=values, batch_axis=batch_axis)
         )
-        return float(np.linalg.norm(model - values) / np.linalg.norm(values))
+        # Double precision, so a single-precision input's norm does not depend on
+        # how the platform accumulates it.
+        samples = values.astype(np.complex128)
+        return float(np.linalg.norm(model - samples) / np.linalg.norm(samples))
 
     # ----------------------------------------------------------------------------------
     # The model anywhere

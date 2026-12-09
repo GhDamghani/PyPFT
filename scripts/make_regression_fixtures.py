@@ -403,10 +403,13 @@ def compute_prolate_md_cnn_closure() -> dict[str, Any]:
             epsilon=MD_CNN_EPSILON,
             n_max=(kspace.values.shape[1] - 1) // 2,
         )
-    model = plan.synthesize_kspace(spectrum=plan.analyze(values=kspace.values))
-    residual = model - kspace.values
+    # The sample is single precision: every norm is taken in double precision, so
+    # it does not depend on how the platform accumulates a complex64 sum.
+    values = kspace.values.astype(np.complex128)
+    model = plan.synthesize_kspace(spectrum=plan.analyze(values=values))
+    residual = model - values
     per_coil = np.linalg.norm(residual, axis=(0, 1)) / np.linalg.norm(
-        kspace.values, axis=(0, 1)
+        values, axis=(0, 1)
     )
     return {
         "inputs": {
@@ -417,7 +420,7 @@ def compute_prolate_md_cnn_closure() -> dict[str, Any]:
         "values": {
             "dimension": plan.dimension,
             "n_c": plan.n_c,
-            "closure": float(np.linalg.norm(residual) / np.linalg.norm(kspace.values)),
+            "closure": float(np.linalg.norm(residual) / np.linalg.norm(values)),
             "closure_per_coil": per_coil.tolist(),
         },
     }

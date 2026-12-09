@@ -624,3 +624,14 @@ def test_md_cnn_closure_fixture_is_the_white_papers():
     the slow tier by ``tests/test_regression_fixtures.py``)."""
     stored = load_fixture("prolate_md_cnn_closure")["values"]
     assert stored["closure"] == pytest.approx(0.095, abs=5e-4)
+
+
+def test_single_precision_samples_are_transformed_in_double_precision():
+    plan = _plan()
+    x = _random_samples(layout=plan.kspace_layout)
+    single = plan.analyze(x.astype(np.complex64))
+    double = plan.analyze(x.astype(np.complex64).astype(np.complex128))
+    np.testing.assert_array_equal(single.coefficients, double.coefficients)
+    assert plan.closure(x.astype(np.complex64)) == plan.closure(
+        x.astype(np.complex64).astype(np.complex128)
+    )
