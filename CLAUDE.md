@@ -110,11 +110,15 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
   re-run and commit the images when a figure's code changes. Not part of the gate.
 - Regenerate the regression fixtures: `uv run python scripts/make_regression_fixtures.py
   [--check] [--family NAME ...]` writes `tests/regression/*.json` (decision A12: an expensive
-  reference is computed once and stored). Four families, each a `compute_*` function in the
+  reference is computed once and stored). Seven families, each a `compute_*` function in the
   script and one file with its inputs, the producing `pypft` version and its values:
   `forward_errors` (Gaussian dB errors over eight grids up to 64x766), `kernel_oracle`
   (`tests/oracles`' kernel matrix applied to a seeded input at 32x12), `adequacy_fit_points`
-  (`check_adequacy`'s nine relative L2 points) and `maze_uniform_difference`. Tests read them
+  (`check_adequacy`'s nine relative L2 points), `maze_uniform_difference`, `prolate_nystrom`
+  (Nystrom `|c mu|` at `c = 40`), `ppft_brute_force` (`tests/oracles/ppft_brute_force.py`'s
+  quadrature image of a seeded model k-space at `c = 16`) and `prolate_md_cnn_closure` (the
+  MD-CNN sample's closure under a `ProlatePlan`, `R = 160` px, `epsilon = 1e-3`: 0.0954, ~12 s,
+  needs the downloaded sample). Tests read them
   via `tests/fixture_store.py` (imports the script with `importlib`, which itself puts the repo
   root on `sys.path` to import `tests.fixtures`/`tests.oracles`); fast tests compare current
   output on cheap inputs, and `tests/test_regression_fixtures.py`'s slow test recomputes every
@@ -272,6 +276,40 @@ than a dimension-neutral rename. `bessel_zero/` holds `grid.py` (`BesselZeroGrid
 implementation)`), `domains.py`, and `viz.py` (signal wrappers over the generic `pypft.viz`). No
 aliases of the old `PolarGrid`/`forward_pft`/`inverse_pft`/`check_adequacy(grid)` names exist.
 Tests mirror it under `tests/bessel_zero/`.
+
+## Architecture: the prolate method (`src/pypft/prolate/`)
+
+The PPFT (white paper `.local_files/prolate_pft/`, App. B the implementer's brief). Building
+blocks: `zernike_radial` (`ZernikeImplementation`), `prolates(order, bandwidth, *, epsilon,
+implementation, mu)` -> `Prolates` (`ProlateImplementation`: `NAIVE` Nystrom reference,
+`TRIDIAGONAL` default; `MuImplementation`), cached by every argument. `ProlatePlan(kspace_layout:
+UniformPolarGrid, *, object_radius, epsilon, n_max=None, image_grid=None, implementation)`
+(`_plan.py`) is a frozen, hashable `PolarFourierPlan`; every matrix is built on construction
+(serial; the cardiac `c = 500` plan takes ~12 s, mostly one thin SVD per matrix giving both a fit
+and its condition). Key points:
+
+- **The model disk is the last ring**: `k_max = (N1 - 1) * radius / N1`, rings at `j / (N1 - 1)`,
+  bandwidth `c = k_max R`; `evaluate_kspace` treats the last ring as inside however it rounds
+  (`DISK_EDGE_TOLERANCE`). `n_c = min(n_top, n_max, (N2 - 1) // 2)`.
+- **Four maps**, block diagonal after the angular DFT (`/ N2`): `analyze` (ring fit `P_n`, weights
+  the rings' cells in `u du`), `synthesize_kspace` (`Phi_n`), `synthesize_image` (`G_n`, closed
+  form via Noll's identity, constant `k_max^2 / (2 pi) i^|n|`), `analyze_image` (`G_n^+`, weights
+  `r`). `image_from_kspace = G A`, `kspace_from_image = S G^+`; `evaluate_image`/`evaluate_kspace`
+  at any points; `closure` is `||S A x - x|| / ||x||` (not accuracy). `ProlateSpectrum` holds
+  `(H, K_max[, batch])` coefficients, zero-padded past each `K_n`.
+- **Default image grid**: `2 n_c + 1` spokes, out to `image_radius_factor(epsilon) * R` (2 at
+  `epsilon >= 1e-6`, 4 at `<= 1e-12`, measured: smaller `epsilon` keeps prolates that live farther
+  out), `max(ceil(1.05 q), ceil(q) + 3)` rings, `q = k_max r_img / pi` (the margin matters at small
+  `c`).
+- **Warnings**: `AngularTruncationWarning` when the spokes cut harmonics the prolates have (not when
+  `n_max` already cuts them); `ProlateAdequacyWarning` when any ring or image fit's condition
+  exceeds `CONDITION_LIMIT` (10), naming `minimum_rings(bandwidth, epsilon)` (the sampling law,
+  interpolated in `log10(epsilon)`). The white paper's own 40x128 Gaussian warns (condition 317)
+  yet reconstructs to 3.6e-14. A harmonic with more prolates than rings or image rings raises.
+- **Apply strategies** (`_apply.py`, `ApplyImplementation`): `NAIVE` (per-call weighted `lstsq`),
+  `PRECOMPUTED`, `STACKED` (zero-padded stacks, one batched matmul; default, numbers in its
+  docstring). Tests: `tests/prolate/test_plan.py` (~1.4 s; every exact property over every
+  strategy, analytic Gaussian, compact projection, energies, rotation, brute-force oracle fixture).
 
 ## Architecture: the array-API seam (`src/pypft/backend.py`)
 
@@ -556,7 +594,7 @@ ring-consistent route." Key points:
   `_sample_harmonics_uniform_polar(..., direction=Direction.INVERSE)` splines every data spoke onto each
   order's `grid.rho` row and sums over the data's own spokes -- the frequency mirror of the forward
   uniform sampler, with no central-gap extrapolation since uniform data starts at frequency 0. Its batch
-  axis goes through `transform._validate_batch_axis` (factored out of `_validate_pft_input`). Measured:
+  axis goes through `pypft.axes._validate_batch_axis`, which every method shares. Measured:
   8.2e-8 (centered Gaussian) where the exact path is 0.34, and on measured cardiac k-space it is the only
   path giving a recognizable image (`DESIGN_NOTES.md`, "PFT: the exact path and the ring-consistent
   route").
