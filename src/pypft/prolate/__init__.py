@@ -1,10 +1,10 @@
-"""The prolate method's core: Zernike radials and disk prolate families.
+"""The prolate method's core: Zernike radials and disk prolates.
 
 The prolate polar Fourier transform expands uniform polar k-space in Slepian's
 generalized prolate spheroidal functions of the disk. This package holds its
 building blocks: the orthonormal Zernike radial basis (``zernike_radial``) and the
-prolates of one harmonic order (``prolate_family``), each with selectable
-strategies (``ZernikeImplementation``, ``FamilyImplementation``,
+prolates of one harmonic order (``prolates``), each with selectable
+strategies (``ZernikeImplementation``, ``ProlateImplementation``,
 ``MuImplementation``).
 """
 
@@ -20,30 +20,30 @@ from pypft.utils.validators import (
     NumpyValidator,
 )
 
-from ._family import (
-    BaseFamily,
+from ._prolates import (
     BaseMu,
+    BaseProlates,
     LeastSquaresMu,
-    NystromFamily,
+    NystromProlates,
     OriginRatioMu,
-    ProlateFamily,
-    TridiagonalFamily,
+    Prolates,
+    TridiagonalProlates,
     zernike_terms,
 )
 from ._zernike import BaseZernike, NaiveZernike, RecurrenceZernike, noll_vector
 
 __all__ = [
     "DEFAULT_EPSILON",
-    "DEFAULT_FAMILY_IMPLEMENTATION",
+    "DEFAULT_PROLATE_IMPLEMENTATION",
     "DEFAULT_MU_IMPLEMENTATION",
     "DEFAULT_ZERNIKE_IMPLEMENTATION",
-    "FAMILY_CACHE_MAXSIZE",
-    "FamilyImplementation",
+    "PROLATE_CACHE_MAXSIZE",
+    "ProlateImplementation",
     "MuImplementation",
-    "ProlateFamily",
+    "Prolates",
     "ZernikeImplementation",
     "noll_vector",
-    "prolate_family",
+    "prolates",
     "zernike_radial",
     "zernike_terms",
 ]
@@ -51,8 +51,8 @@ __all__ = [
 #: Prolates whose image amplitude ``sqrt(lambda) = |c mu|`` falls below this are
 #: dropped: an object inside the disk has ``|a_nk| <= sqrt(lambda_nk) ||f||``.
 DEFAULT_EPSILON = 1e-12
-#: Families kept by ``prolate_family``'s cache, keyed by all its arguments.
-FAMILY_CACHE_MAXSIZE = 4096
+#: Results kept by ``prolates``'s cache, keyed by all its arguments.
+PROLATE_CACHE_MAXSIZE = 4096
 
 
 class ZernikeImplementation(Enum):
@@ -62,7 +62,7 @@ class ZernikeImplementation(Enum):
     RECURRENCE = auto()
 
 
-class FamilyImplementation(Enum):
+class ProlateImplementation(Enum):
     """Selectable strategies for computing one order's prolates."""
 
     NAIVE = auto()
@@ -80,9 +80,9 @@ _ZERNIKE: dict[ZernikeImplementation, type[BaseZernike]] = {
     ZernikeImplementation.NAIVE: NaiveZernike,
     ZernikeImplementation.RECURRENCE: RecurrenceZernike,
 }
-_FAMILY: dict[FamilyImplementation, type[BaseFamily]] = {
-    FamilyImplementation.NAIVE: NystromFamily,
-    FamilyImplementation.TRIDIAGONAL: TridiagonalFamily,
+_PROLATES: dict[ProlateImplementation, type[BaseProlates]] = {
+    ProlateImplementation.NAIVE: NystromProlates,
+    ProlateImplementation.TRIDIAGONAL: TridiagonalProlates,
 }
 _MU: dict[MuImplementation, type[BaseMu]] = {
     MuImplementation.NAIVE: LeastSquaresMu,
@@ -93,7 +93,7 @@ DEFAULT_ZERNIKE_IMPLEMENTATION = ZernikeImplementation.RECURRENCE
 """Picked by ``benchmarks/run_prolate_benchmarks.py``: 260 terms of order 20 at 512
 radii take 1.2 ms against ``NAIVE``'s 75 ms, agreeing to 1e-11."""
 
-DEFAULT_FAMILY_IMPLEMENTATION = FamilyImplementation.TRIDIAGONAL
+DEFAULT_PROLATE_IMPLEMENTATION = ProlateImplementation.TRIDIAGONAL
 """The only strategy accurate for every prolate kept, and the fastest: order 10 at
 ``c = 40`` takes 1.4 ms against ``NAIVE``'s 52 ms (``c = 500``: 18 ms, which
 ``NAIVE``'s fixed nodes do not resolve). ``NAIVE`` (Nystrom) loses the prolates
@@ -106,7 +106,7 @@ order (``|c mu|`` off by 1.1e-9 at ``n = 40, c = 40`` against the Nystrom
 reference, where the least-squares ratio agrees to 2.8e-14), because the ``x^n``
 coefficient of ``phi`` is an alternating sum of growing binomials. It is 50-130
 times faster (order 10: 24 us vs 1.2 ms at ``c = 40``, 0.11 ms vs 15 ms at
-``c = 500``), a small share of a family, so accuracy decides."""
+``c = 500``), a small share of computing the prolates, so accuracy decides."""
 
 
 def zernike_radial(
@@ -145,30 +145,30 @@ def zernike_radial(
     )
 
 
-@lru_cache(maxsize=FAMILY_CACHE_MAXSIZE)
-def _cached_family(
+@lru_cache(maxsize=PROLATE_CACHE_MAXSIZE)
+def _cached_prolates(
     order: int,
     bandwidth: float,
     epsilon: float,
-    implementation: FamilyImplementation,
+    implementation: ProlateImplementation,
     mu: MuImplementation,
-) -> ProlateFamily:
-    return _FAMILY[implementation].compute(
+) -> Prolates:
+    return _PROLATES[implementation].compute(
         order=order, bandwidth=bandwidth, epsilon=epsilon, mu=_MU[mu]
     )
 
 
-def prolate_family(
+def prolates(
     order: int,
     bandwidth: float,
     *,
     epsilon: float = DEFAULT_EPSILON,
-    implementation: FamilyImplementation = DEFAULT_FAMILY_IMPLEMENTATION,
+    implementation: ProlateImplementation = DEFAULT_PROLATE_IMPLEMENTATION,
     mu: MuImplementation = DEFAULT_MU_IMPLEMENTATION,
-) -> ProlateFamily:
+) -> Prolates:
     """Compute the order-``|n|`` disk prolates with ``|c mu| >= epsilon``.
 
-    Cached by every argument: a family depends on nothing else.
+    Cached by every argument: the result depends on nothing else.
 
     :param order: The harmonic order ``n`` (its absolute value is used).
     :type order: int
@@ -177,13 +177,13 @@ def prolate_family(
     :type bandwidth: float
     :param epsilon: The smallest image amplitude ``sqrt(lambda)`` kept.
     :type epsilon: float
-    :param implementation: The family strategy.
-    :type implementation: FamilyImplementation
-    :param mu: The ``mu`` strategy of the tridiagonal family.
+    :param implementation: The prolate strategy.
+    :type implementation: ProlateImplementation
+    :param mu: The ``mu`` strategy of the tridiagonal prolates.
     :type mu: MuImplementation
-    :returns: The family; empty (``size == 0``) when no prolate reaches
+    :returns: The prolates; empty (``size == 0``) when no prolate reaches
         ``epsilon``.
-    :rtype: ProlateFamily
+    :rtype: Prolates
     :raises TypeError: If any argument has the wrong type.
     :raises ValueError: If any argument has an invalid value, or the kept
         prolates need more Zernike terms than computed.
@@ -196,11 +196,11 @@ def prolate_family(
     FloatValidator.value_is_positive(value=epsilon)
     EnumValidator.type_is_enum(value=implementation)
     EnumValidator.value_is_enum_member(
-        value=implementation, enum_class=FamilyImplementation
+        value=implementation, enum_class=ProlateImplementation
     )
     EnumValidator.type_is_enum(value=mu)
     EnumValidator.value_is_enum_member(value=mu, enum_class=MuImplementation)
-    return _cached_family(
+    return _cached_prolates(
         order=abs(order),
         bandwidth=float(bandwidth),
         epsilon=float(epsilon),

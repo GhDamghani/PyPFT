@@ -6,7 +6,7 @@ orthonormal in ``L2(u du)`` on ``[0, 1]``; ``lambda_nk = c^2 mu_nk^2`` is the
 fraction of the image function's energy inside the object disk. Each ``phi_nk`` is
 stored as its coefficients in the orthonormal Zernike radial basis ``Q^n_m``.
 
-Family strategies:
+Prolate strategies:
 
 - ``TRIDIAGONAL``: Slepian's commuting differential operator is tridiagonal in the
   ``Q^n_m`` basis, so its eigenvectors (``scipy.linalg.eigh_tridiagonal``) are the
@@ -17,7 +17,7 @@ Family strategies:
   ``epsilon``; it is the most literal transcription and the reference for the
   others, never the default.
 
-``mu`` strategies, for the tridiagonal family (the Nystrom family has ``mu`` as its
+``mu`` strategies, for the tridiagonal prolates (the Nystrom prolates have ``mu`` as its
 eigenvalues):
 
 - ``NAIVE``: the least-squares ratio of ``H phi_k`` (Noll's identity) to
@@ -39,7 +39,7 @@ from ._zernike import RecurrenceZernike, jacobi_recurrence, noll_vector
 #: Zernike terms kept beyond the transition degree ``c``: a band-limited
 #: function's Zernike coefficients fall super-exponentially past it.
 ZERNIKE_MARGIN = 40
-#: A family may use at most this many fewer terms than it computed, so that every
+#: The prolates may use at most this many fewer terms than it computed, so that every
 #: kept prolate is resolved by at least this many terms beyond it.
 ZERNIKE_RESERVE = ZERNIKE_MARGIN // 2
 #: Radii of ``mu``'s least-squares fit: ``MU_FIT_POINTS`` from ``MU_FIT_START``
@@ -55,7 +55,7 @@ SIGN_FLOOR = 1e-8
 
 
 @dataclass(frozen=True, eq=False)
-class ProlateFamily:
+class Prolates:
     """The order-``n`` disk prolates for bandwidth ``c``, as Zernike series.
 
     :ivar order: The harmonic order ``n >= 0``.
@@ -144,7 +144,7 @@ def _kept(mu: np.ndarray, bandwidth: float, epsilon: float) -> int:
 
 
 class BaseMu(ABC):
-    """A strategy computing ``mu`` of tridiagonal-family eigenvectors."""
+    """A strategy computing ``mu`` of tridiagonal eigenvectors."""
 
     @classmethod
     @abstractmethod
@@ -204,18 +204,18 @@ class OriginRatioMu(BaseMu):
 
 
 # ==================================================================================
-# Family strategies
+# Prolate strategies
 # ==================================================================================
 
 
-class BaseFamily(ABC):
+class BaseProlates(ABC):
     """A strategy computing one order's prolates; classmethods only."""
 
     @classmethod
     @abstractmethod
     def compute(
         cls, order: int, bandwidth: float, epsilon: float, mu: type[BaseMu]
-    ) -> ProlateFamily:
+    ) -> Prolates:
         """Compute the order-``n`` prolates with ``|c mu| >= epsilon``.
 
         :param order: The harmonic order ``n >= 0``.
@@ -224,10 +224,10 @@ class BaseFamily(ABC):
         :type bandwidth: float
         :param epsilon: The smallest image amplitude ``sqrt(lambda)`` kept.
         :type epsilon: float
-        :param mu: The ``mu`` strategy, where the family uses one.
+        :param mu: The ``mu`` strategy, where the strategy uses one.
         :type mu: type[BaseMu]
-        :returns: The family.
-        :rtype: ProlateFamily
+        :returns: The prolates.
+        :rtype: Prolates
         :raises ValueError: If the kept prolates need more Zernike terms.
 
         """
@@ -242,7 +242,7 @@ def _check_resolved(order: int, bandwidth: float, kept: int, size: int) -> None:
         )
 
 
-class TridiagonalFamily(BaseFamily):
+class TridiagonalProlates(BaseProlates):
     """Eigenvectors of Slepian's differential operator in the Zernike basis.
 
     ``-D = diag(l(l + 2)) + c^2 (I + J) / 2``, ``l = n + 2m`` and ``J`` the Jacobi
@@ -252,8 +252,8 @@ class TridiagonalFamily(BaseFamily):
     @classmethod
     def compute(
         cls, order: int, bandwidth: float, epsilon: float, mu: type[BaseMu]
-    ) -> ProlateFamily:
-        """See ``BaseFamily.compute``."""
+    ) -> Prolates:
+        """See ``BaseProlates.compute``."""
         size = zernike_terms(order=order, bandwidth=bandwidth)
         diagonal, off_diagonal = jacobi_recurrence(order=order, size=size)
         degree = order + 2 * np.arange(size, dtype=float)
@@ -266,7 +266,7 @@ class TridiagonalFamily(BaseFamily):
         values = mu.compute(order=order, bandwidth=bandwidth, zernike=vectors)
         kept = _kept(mu=values, bandwidth=bandwidth, epsilon=epsilon)
         _check_resolved(order=order, bandwidth=bandwidth, kept=kept, size=size)
-        return ProlateFamily(
+        return Prolates(
             order=order,
             bandwidth=bandwidth,
             zernike=vectors[:, :kept],
@@ -274,14 +274,14 @@ class TridiagonalFamily(BaseFamily):
         )
 
 
-class NystromFamily(BaseFamily):
+class NystromProlates(BaseProlates):
     """``eigh`` of the finite Hankel operator on Gauss-Legendre nodes."""
 
     @classmethod
     def compute(
         cls, order: int, bandwidth: float, epsilon: float, mu: type[BaseMu]
-    ) -> ProlateFamily:
-        """See ``BaseFamily.compute``; ``mu`` is unused (the eigenvalues are)."""
+    ) -> Prolates:
+        """See ``BaseProlates.compute``; ``mu`` is unused (the eigenvalues are)."""
         nodes, weights = roots_legendre(NYSTROM_NODES)
         u = (nodes + 1.0) / 2.0
         root = np.sqrt(weights / 2.0 * u)
@@ -303,7 +303,7 @@ class NystromFamily(BaseFamily):
         values, zernike = values[by_rank], zernike[:, by_rank]
         kept = _kept(mu=values, bandwidth=bandwidth, epsilon=epsilon)
         _check_resolved(order=order, bandwidth=bandwidth, kept=kept, size=size)
-        return ProlateFamily(
+        return Prolates(
             order=order,
             bandwidth=bandwidth,
             zernike=zernike[:, :kept],

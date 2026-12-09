@@ -3,7 +3,7 @@
 Usage: ``uv run python benchmarks/run_prolate_benchmarks.py``
 
 Writes a Markdown report to ``.local_files/benchmarks/results/`` (gitignored) and
-prints the fastest strategy of each group (Zernike evaluation, ``mu``, family).
+prints the fastest strategy of each group (Zernike evaluation, ``mu``, prolates).
 A default is picked from these numbers and from accuracy: see the
 ``DEFAULT_*_IMPLEMENTATION`` docstrings in ``pypft.prolate``.
 """
