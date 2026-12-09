@@ -101,12 +101,14 @@ whose ``|c mu|`` nears rounding, and its eigenvectors are not unique where
 concentrations agree to rounding (``c = 40``, ``n = 0``); it is the reference."""
 
 DEFAULT_MU_IMPLEMENTATION = MuImplementation.NAIVE
-"""The least-squares ratio: ``ORIGIN_RATIO`` is faster but loses accuracy at high
-order (``|c mu|`` off by 1.1e-9 at ``n = 40, c = 40`` against the Nystrom
-reference, where the least-squares ratio agrees to 2.8e-14), because the ``x^n``
+"""The least-squares ratio, picked for accuracy.
+
+``ORIGIN_RATIO`` loses accuracy at high order: ``|c mu|`` is off by up to 4.6e-7
+at ``n = 30, c = 40`` against the Nystrom reference, depending on the platform's
+BLAS, where the least-squares ratio agrees to 2.8e-14, because the ``x^n``
 coefficient of ``phi`` is an alternating sum of growing binomials. It is 50-130
 times faster (order 10: 24 us vs 1.2 ms at ``c = 40``, 0.11 ms vs 15 ms at
-``c = 500``), a small share of computing the prolates, so accuracy decides."""
+``c = 500``), a small share of computing the prolates."""
 
 
 def zernike_radial(
