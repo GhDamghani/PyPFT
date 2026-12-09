@@ -28,10 +28,9 @@ import numpy as np
 
 from pypft import backend
 from pypft.axes import (
-    DEFAULT_BATCH_AXIS,
     POLAR_SAMPLE_NDIM,
     PolarAxis,
-    _value_is_polar_sample_or_batch,
+    _validate_batch_axis,
 )
 from pypft.bessel_zero.grid import BesselZeroGrid, _type_is_bessel_zero_grid
 from pypft.dht import hankel_transform, inverse_hankel_transform
@@ -495,45 +494,6 @@ def scaled_hankel(
 # ======================================================================================
 # Input validation shared by the plan and the domain chain
 # ======================================================================================
-
-
-def _validate_batch_axis(values: np.ndarray, batch_axis: int) -> None:
-    """Validate a polar array's rank and its ``batch_axis`` argument.
-
-    Shared by ``_validate_pft_input`` and every function that takes a polar array
-    whose shape is not tied to a grid (``pypft.ring.inverse_pft_ring``'s uniform
-    input).
-
-    :param values: The polar array.
-    :type values: np.ndarray
-    :param batch_axis: The axis of ``values`` holding the batch dimension, if
-        any -- meaningful only when ``values`` is a batch.
-    :type batch_axis: int
-    :raises TypeError: If any argument has the wrong type.
-    :raises ValueError: If ``values`` is neither a single sample ``(radial,
-        angular)`` nor a batch ``(radial, angular, batch)``, ``batch_axis`` is given
-        on a single sample, or ``batch_axis`` does not name the axis after a batch's
-        sample axes.
-
-    """
-    NumpyValidator.type_is_ndarray(value=values)
-    _value_is_polar_sample_or_batch(value=values)
-    IntValidator.type_is_int(value=batch_axis)
-    if values.ndim == POLAR_SAMPLE_NDIM:
-        if batch_axis != DEFAULT_BATCH_AXIS:
-            raise ValueError(
-                f"batch_axis={batch_axis} was given, but values is a single sample "
-                "(radial, angular) and has no batch axis"
-            )
-        return
-    NumpyValidator.value_has_axis(value=values, axis=batch_axis)
-    # The batch axis is the axis after the sample axes.
-    if batch_axis % values.ndim != POLAR_SAMPLE_NDIM:
-        raise ValueError(
-            f"batch_axis={batch_axis} does not name the batch axis of a batch "
-            "(radial, angular, batch); PyPFT's own layout always places the "
-            "batch axis after the sample axes"
-        )
 
 
 def _validate_pft_input(

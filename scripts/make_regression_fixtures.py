@@ -21,6 +21,7 @@ import argparse
 import importlib.metadata
 import json
 import sys
+import warnings
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -35,12 +36,24 @@ if str(REPO_ROOT) not in sys.path:
 
 from PIL import Image  # noqa: E402
 
+from pypft.acquisition import (  # noqa: E402
+    RadialLineLayout,
+    load_stored_array,
+    select_radial_kspace,
+)
 from pypft.bessel_zero.grid import BesselZeroGrid  # noqa: E402
 from pypft.bessel_zero.plan import BesselZeroPlan  # noqa: E402
 from pypft.bessel_zero.resample import resample_uniform_polar  # noqa: E402
 from pypft.bessel_zero.transform import Direction  # noqa: E402
+from pypft.methods import UniformPolarGrid  # noqa: E402
+from pypft.prolate import (  # noqa: E402
+    ProlateAdequacyWarning,
+    ProlatePlan,
+    ProlateSpectrum,
+)
 from tests.fixtures import gaussian_F, gaussian_f  # noqa: E402
 from tests.oracles.bessel_zero_kernel import kernel_matrix  # noqa: E402
+from tests.oracles.ppft_brute_force import image_by_quadrature  # noqa: E402
 from tests.oracles.prolate_nystrom import singular_values  # noqa: E402
 
 DESCRIPTION = "Write the regression fixtures under tests/regression/."
@@ -274,6 +287,145 @@ def compute_prolate_nystrom() -> dict[str, Any]:
     }
 
 
+# --------------------------------------------------------------------------------------
+# Prolate plan: the closed-form image against brute-force quadrature
+# --------------------------------------------------------------------------------------
+
+#: A small plan: bandwidth ``c = k_max R = 16``.
+PPFT_BRUTE_FORCE_K_MAX = 8.0
+PPFT_BRUTE_FORCE_OBJECT_RADIUS = 2.0
+PPFT_BRUTE_FORCE_RINGS = 22
+PPFT_BRUTE_FORCE_SPOKES = 63
+PPFT_BRUTE_FORCE_EPSILON = 1e-6
+PPFT_BRUTE_FORCE_SEED = 0
+#: Image points, inside and outside the object radius, the center included.
+PPFT_BRUTE_FORCE_RADII = (0.0, 0.5, 1.3, 2.0, 3.1, 4.0)
+PPFT_BRUTE_FORCE_ANGLES = (0.0, 0.7, -1.2, 2.5, -3.0, 1.9)
+
+
+def ppft_brute_force_plan() -> ProlatePlan:
+    """Build the small prolate plan of the brute-force family.
+
+    :returns: The plan.
+    :rtype: pypft.prolate.ProlatePlan
+
+    """
+    rings = PPFT_BRUTE_FORCE_RINGS
+    return ProlatePlan(
+        kspace_layout=UniformPolarGrid(
+            n_radial=rings,
+            n_angular=PPFT_BRUTE_FORCE_SPOKES,
+            radius=PPFT_BRUTE_FORCE_K_MAX * rings / (rings - 1),
+        ),
+        object_radius=PPFT_BRUTE_FORCE_OBJECT_RADIUS,
+        epsilon=PPFT_BRUTE_FORCE_EPSILON,
+    )
+
+
+def ppft_brute_force_spectrum(plan: ProlatePlan) -> ProlateSpectrum:
+    """Draw seeded complex Gaussian coefficients of ``plan``.
+
+    :param plan: The plan.
+    :type plan: pypft.prolate.ProlatePlan
+    :returns: The coefficients.
+    :rtype: pypft.prolate.ProlateSpectrum
+
+    """
+    rng = np.random.default_rng(seed=PPFT_BRUTE_FORCE_SEED)
+    flat = rng.standard_normal(size=plan.dimension) + 1j * rng.standard_normal(
+        size=plan.dimension
+    )
+    return ProlateSpectrum.from_flat(plan=plan, values=flat)
+
+
+def compute_ppft_brute_force() -> dict[str, Any]:
+    """Invert a seeded model k-space by brute-force quadrature.
+
+    :returns: The family's inputs and values.
+    :rtype: dict[str, Any]
+
+    """
+    plan = ppft_brute_force_plan()
+    spectrum = ppft_brute_force_spectrum(plan=plan)
+    image = image_by_quadrature(
+        lambda rho, psi: plan.evaluate_kspace(spectrum, radii=rho, angles=psi),
+        k_max=plan.k_max,
+        radii=np.asarray(PPFT_BRUTE_FORCE_RADII),
+        angles=np.asarray(PPFT_BRUTE_FORCE_ANGLES),
+    )
+    return {
+        "inputs": {
+            "k_max": PPFT_BRUTE_FORCE_K_MAX,
+            "object_radius": PPFT_BRUTE_FORCE_OBJECT_RADIUS,
+            "rings": PPFT_BRUTE_FORCE_RINGS,
+            "spokes": PPFT_BRUTE_FORCE_SPOKES,
+            "epsilon": PPFT_BRUTE_FORCE_EPSILON,
+            "seed": PPFT_BRUTE_FORCE_SEED,
+            "radii": list(PPFT_BRUTE_FORCE_RADII),
+            "angles": list(PPFT_BRUTE_FORCE_ANGLES),
+        },
+        "values": {"image": encode_complex(image)},
+    }
+
+
+# --------------------------------------------------------------------------------------
+# Prolate plan: closure on the measured MD-CNN sample
+# --------------------------------------------------------------------------------------
+
+MD_CNN_FILENAME = "P01_slc1_phs1_lins196_cols416_cha4.mat"
+#: The object radius in pixels and the truncation of the white paper's run.
+MD_CNN_OBJECT_RADIUS = 160.0
+MD_CNN_EPSILON = 1e-3
+
+
+def compute_prolate_md_cnn_closure() -> dict[str, Any]:
+    """Measure every coil's closure of the MD-CNN sample under the prolate plan.
+
+    The plan cuts the harmonics at the spokes' limit (``n_max``); its ring fit is
+    poorly conditioned at this ring count, which the plan reports and which is
+    expected here.
+
+    :returns: The family's inputs and values.
+    :rtype: dict[str, Any]
+
+    """
+    lines = load_stored_array(path=SAMPLES_DIRECTORY / MD_CNN_FILENAME, name="data")
+    kspace = select_radial_kspace(
+        values=lines,
+        layout=RadialLineLayout.SLICE_PHASE_READOUT_LINE_COIL_COMPLEX,
+        selection={"coil": None},
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter(action="ignore", category=ProlateAdequacyWarning)
+        plan = ProlatePlan.from_kspace(
+            kspace,
+            object_radius=MD_CNN_OBJECT_RADIUS,
+            epsilon=MD_CNN_EPSILON,
+            n_max=(kspace.values.shape[1] - 1) // 2,
+        )
+    # The sample is single precision: every norm is taken in double precision, so
+    # it does not depend on how the platform accumulates a complex64 sum.
+    values = kspace.values.astype(np.complex128)
+    model = plan.synthesize_kspace(spectrum=plan.analyze(values=values))
+    residual = model - values
+    per_coil = np.linalg.norm(residual, axis=(0, 1)) / np.linalg.norm(
+        values, axis=(0, 1)
+    )
+    return {
+        "inputs": {
+            "sample": MD_CNN_FILENAME,
+            "object_radius": MD_CNN_OBJECT_RADIUS,
+            "epsilon": MD_CNN_EPSILON,
+        },
+        "values": {
+            "dimension": plan.dimension,
+            "n_c": plan.n_c,
+            "closure": float(np.linalg.norm(residual) / np.linalg.norm(values)),
+            "closure_per_coil": per_coil.tolist(),
+        },
+    }
+
+
 # ======================================================================================
 # Storage
 # ======================================================================================
@@ -303,6 +455,13 @@ FAMILIES = {
     ),
     "prolate_nystrom": Family(
         filename="prolate_nystrom.json", compute=compute_prolate_nystrom
+    ),
+    "ppft_brute_force": Family(
+        filename="ppft_brute_force.json", compute=compute_ppft_brute_force
+    ),
+    "prolate_md_cnn_closure": Family(
+        filename="prolate_md_cnn_closure.json",
+        compute=compute_prolate_md_cnn_closure,
     ),
 }
 

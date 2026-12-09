@@ -8,11 +8,13 @@ build:
     post_checkout:
       # Pull-request builds only for pull requests into main: exit code 183 tells
       # Read the Docs to cancel the build, skipping pull requests into develop. If
-      # GitHub's API cannot be read, the build goes ahead.
+      # GitHub's API cannot be read, the build goes ahead. Python is not installed
+      # yet at this stage, so the shell reads the JSON: the first "ref" after
+      # "base" is the base branch.
       - |
         if [ "$READTHEDOCS_VERSION_TYPE" = "external" ]; then
           base=$(curl -fsS "https://api.github.com/repos/GhDamghani/PyPFT/pulls/$READTHEDOCS_VERSION_NAME" \
-            | python -c "import json, sys; print(json.load(sys.stdin)['base']['ref'])" || true)
+            | sed -n '/"base": {/,$p' | sed -n 's/^ *"ref": "\([^"]*\)".*/\1/p' | head -n 1 || true)
           if [ "$base" = "develop" ]; then exit 183; fi
         fi
     post_create_environment:

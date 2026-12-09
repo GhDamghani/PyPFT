@@ -1,11 +1,13 @@
-"""The prolate method's core: Zernike radials and disk prolates.
+"""The prolate method: the prolate polar Fourier transform (PPFT).
 
-The prolate polar Fourier transform expands uniform polar k-space in Slepian's
-generalized prolate spheroidal functions of the disk. This package holds its
-building blocks: the orthonormal Zernike radial basis (``zernike_radial``) and the
-prolates of one harmonic order (``prolates``), each with selectable
-strategies (``ZernikeImplementation``, ``ProlateImplementation``,
-``MuImplementation``).
+The PPFT expands uniform polar k-space in Slepian's generalized prolate spheroidal
+functions of the disk. ``ProlatePlan`` is the transform between uniform polar
+k-space and a uniform polar image grid, through the prolate coefficients
+(``ProlateSpectrum``), with the image also in closed form at any point; it applies
+its per-harmonic matrices by a selectable strategy (``ApplyImplementation``). Its
+building blocks are the orthonormal Zernike radial basis (``zernike_radial``) and the
+prolates of one harmonic order (``prolates``), each with selectable strategies
+(``ZernikeImplementation``, ``ProlateImplementation``, ``MuImplementation``).
 """
 
 from enum import Enum, auto
@@ -20,6 +22,16 @@ from pypft.utils.validators import (
     NumpyValidator,
 )
 
+from ._apply import DEFAULT_APPLY_IMPLEMENTATION, ApplyImplementation
+from ._plan import (
+    CONDITION_LIMIT,
+    AngularTruncationWarning,
+    ProlateAdequacyWarning,
+    ProlatePlan,
+    ProlateSpectrum,
+    image_radius_factor,
+    minimum_rings,
+)
 from ._prolates import (
     BaseMu,
     BaseProlates,
@@ -33,15 +45,24 @@ from ._prolates import (
 from ._zernike import BaseZernike, NaiveZernike, RecurrenceZernike, noll_vector
 
 __all__ = [
+    "CONDITION_LIMIT",
+    "DEFAULT_APPLY_IMPLEMENTATION",
     "DEFAULT_EPSILON",
     "DEFAULT_PROLATE_IMPLEMENTATION",
     "DEFAULT_MU_IMPLEMENTATION",
     "DEFAULT_ZERNIKE_IMPLEMENTATION",
     "PROLATE_CACHE_MAXSIZE",
+    "AngularTruncationWarning",
+    "ApplyImplementation",
     "ProlateImplementation",
     "MuImplementation",
+    "ProlateAdequacyWarning",
+    "ProlatePlan",
+    "ProlateSpectrum",
     "Prolates",
     "ZernikeImplementation",
+    "image_radius_factor",
+    "minimum_rings",
     "noll_vector",
     "prolates",
     "zernike_radial",
