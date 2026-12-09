@@ -47,7 +47,7 @@ import numpy as np
 from scipy.interpolate import CubicSpline
 from scipy.special import jv
 
-from pypft.axes import DEFAULT_BATCH_AXIS, PolarAxis
+from pypft.axes import DEFAULT_BATCH_AXIS, PolarAxis, _validate_batch_axis
 from pypft.bessel_zero.grid import (
     BesselZeroGrid,
     LimitKind,
@@ -56,7 +56,6 @@ from pypft.bessel_zero.grid import (
 from pypft.bessel_zero.resample import _uniform_polar_radii, _validate_uniform_polar
 from pypft.bessel_zero.transform import (
     Direction,
-    _validate_batch_axis,
     _validate_pft_input,
     scaled_hankel,
 )
