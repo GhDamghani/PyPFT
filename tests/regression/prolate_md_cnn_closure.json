@@ -1,0 +1,20 @@
+{
+ "family": "prolate_md_cnn_closure",
+ "pypft_version": "0.16.0",
+ "inputs": {
+  "sample": "P01_slc1_phs1_lins196_cols416_cha4.mat",
+  "object_radius": 160.0,
+  "epsilon": 0.001
+ },
+ "values": {
+  "dimension": 46861,
+  "n_c": 195,
+  "closure": 0.09541804666049153,
+  "closure_per_coil": [
+   0.1325714490600476,
+   0.0782644382517489,
+   0.11025546450609328,
+   0.05105721040986457
+  ]
+ }
+}
