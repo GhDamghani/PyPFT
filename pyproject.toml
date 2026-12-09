@@ -76,6 +76,7 @@ Homepage = "https://github.com/GhDamghani/PyPFT"
 Documentation = "https://pypft.readthedocs.io"
 Issues = "https://github.com/GhDamghani/PyPFT/issues"
 Source = "https://github.com/GhDamghani/PyPFT"
+PyPI = "https://pypi.org/project/PyPFT/"
 
 [project.optional-dependencies]
 # Applying a plan to a CuPy, PyTorch or other array-API array (pypft.backend). The
