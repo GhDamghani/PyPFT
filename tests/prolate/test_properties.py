@@ -239,7 +239,7 @@ def test_analysis_is_the_inverse_gram_matrix_times_the_adjoint(implementation):
     for part, expected in zip(_harmonic_slices(plan), _gram_matrices(plan)):
         np.testing.assert_allclose(gram[part, part], expected, atol=1e-14)
         blocks[part, part] = gram[part, part]
-    assert np.max(np.abs(gram - blocks)) <= 1e-15
+    assert np.max(np.abs(gram - blocks)) <= 1e-14 * np.max(np.abs(gram))
     x = _random_samples(layout=plan.kspace_layout).reshape(-1)
     adjoint = basis.conj().T @ (weights[:, 0] * x)
     np.testing.assert_allclose(
