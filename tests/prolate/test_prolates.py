@@ -10,9 +10,9 @@ from ..fixture_store import load_fixture
 from ..strategies import over_strategies, strategy_params
 
 _NYSTROM = load_fixture("prolate_nystrom")
-#: A bandwidth small enough that ``NAIVE``'s (Nystrom) eigenvectors are unique:
+#: A space-bandwidth number small enough that ``NAIVE``'s (Nystrom) eigenvectors are unique:
 #: no two concentrations agree to rounding.
-SMALL_BANDWIDTH = 10.0
+SMALL_SPACE_BANDWIDTH = 10.0
 #: Image amplitudes ``|c mu|`` kept in the strategy comparisons.
 EPSILON = 1e-6
 SMALL_ORDERS = (0, 3, 8)
@@ -31,7 +31,7 @@ def _quadrature() -> tuple[np.ndarray, np.ndarray]:
 def test_prolates_are_orthonormal(order, implementation):
     """``int_0^1 phi_j phi_k u du = delta_jk``."""
     computed = prolates(
-        order, SMALL_BANDWIDTH, epsilon=EPSILON, implementation=implementation
+        order, SMALL_SPACE_BANDWIDTH, epsilon=EPSILON, implementation=implementation
     )
     u, w = _quadrature()
     phi = computed.evaluate(u)
@@ -45,14 +45,14 @@ def test_prolates_solve_the_eigen_equation(order, mu, implementation):
     """``int_0^1 J_n(c x u) phi_k(u) u du = mu_k phi_k(x)`` at sampled ``x``."""
     computed = prolates(
         order,
-        SMALL_BANDWIDTH,
+        SMALL_SPACE_BANDWIDTH,
         epsilon=EPSILON,
         implementation=implementation,
         mu=mu,
     )
     u, w = _quadrature()
     x = np.linspace(start=0.05, stop=1.0, num=9)
-    lhs = (jv(order, SMALL_BANDWIDTH * np.outer(x, u)) * w) @ computed.evaluate(u)
+    lhs = (jv(order, SMALL_SPACE_BANDWIDTH * np.outer(x, u)) * w) @ computed.evaluate(u)
     np.testing.assert_allclose(lhs, computed.evaluate(x) * computed.mu, atol=1e-12)
 
 
@@ -60,7 +60,7 @@ def test_prolates_solve_the_eigen_equation(order, mu, implementation):
 def test_prolate_strategies_agree(order):
     """``TRIDIAGONAL`` reproduces the Nystrom prolates where they are unique."""
     naive, tridiagonal = (
-        prolates(order, SMALL_BANDWIDTH, epsilon=EPSILON, implementation=s)
+        prolates(order, SMALL_SPACE_BANDWIDTH, epsilon=EPSILON, implementation=s)
         for s in (ProlateImplementation.NAIVE, ProlateImplementation.TRIDIAGONAL)
     )
     assert naive.size == tridiagonal.size
@@ -83,10 +83,10 @@ _NYSTROM_CASES = [
 @pytest.mark.parametrize(("order", "mu"), _NYSTROM_CASES)
 def test_singular_values_match_the_stored_nystrom_reference(order, mu):
     """``|c mu|`` matches the independent Nystrom values above their floor."""
-    bandwidth = _NYSTROM["inputs"]["bandwidth"]
+    space_bandwidth = _NYSTROM["inputs"]["space_bandwidth"]
     expected = np.array(_NYSTROM["values"][str(order)])
     computed = prolates(
-        order, bandwidth, epsilon=_NYSTROM["inputs"]["floor"] / 10, mu=mu
+        order, space_bandwidth, epsilon=_NYSTROM["inputs"]["floor"] / 10, mu=mu
     )
-    actual = np.sort(np.abs(bandwidth * computed.mu))[::-1][: expected.size]
+    actual = np.sort(np.abs(space_bandwidth * computed.mu))[::-1][: expected.size]
     np.testing.assert_allclose(actual, expected, atol=1e-13)

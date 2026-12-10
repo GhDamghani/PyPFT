@@ -1,7 +1,8 @@
 """The disk prolates of one harmonic order, as Zernike series.
 
-The order-``n`` prolates for bandwidth ``c`` are the eigenfunctions ``phi_nk`` of the
-finite Hankel operator ``(H phi)(x) = int_0^1 J_n(c x u) phi(u) u du = mu phi(x)``,
+The order-``n`` prolates for space-bandwidth number ``c`` are the eigenfunctions
+``phi_nk`` of the finite Hankel operator
+``(H phi)(x) = int_0^1 J_n(c x u) phi(u) u du = mu phi(x)``,
 orthonormal in ``L2(u du)`` on ``[0, 1]``; ``lambda_nk = c^2 mu_nk^2`` is the
 fraction of the image function's energy inside the object disk. Each ``phi_nk`` is
 stored as its coefficients in the orthonormal Zernike radial basis ``Q^n_m``.
@@ -56,10 +57,10 @@ SIGN_FLOOR = 1e-8
 
 @dataclass(frozen=True, eq=False)
 class Prolates:
-    """The order-``n`` disk prolates for bandwidth ``c``, as Zernike series.
+    """The order-``n`` disk prolates for space-bandwidth number ``c``, in Zernike terms.
 
     :ivar order: The harmonic order ``n >= 0``.
-    :ivar bandwidth: The bandwidth ``c > 0``.
+    :ivar space_bandwidth: The space-bandwidth number ``c > 0``.
     :ivar zernike: ``(M, K)``; column ``k`` holds ``phi_nk``'s coefficients in
         ``Q^n_0 .. Q^n_{M-1}``, its largest-magnitude entry positive.
     :ivar mu: ``(K,)``, the eigenvalues of the finite Hankel operator, in
@@ -67,7 +68,7 @@ class Prolates:
     """
 
     order: int
-    bandwidth: float
+    space_bandwidth: float
     zernike: np.ndarray
     mu: np.ndarray
 
@@ -85,7 +86,7 @@ class Prolates:
 
         :rtype: np.ndarray
         """
-        return self.bandwidth**2 * self.mu**2
+        return self.space_bandwidth**2 * self.mu**2
 
     def evaluate(self, u: np.ndarray) -> np.ndarray:
         """``phi_nk(u)`` for ``0 <= u <= 1``, shape ``u.shape + (K,)``.
@@ -102,18 +103,20 @@ class Prolates:
         return np.moveaxis(np.tensordot(self.zernike, basis, axes=(0, 0)), 0, -1)
 
 
-def zernike_terms(order: int, bandwidth: float) -> int:
+def zernike_terms(order: int, space_bandwidth: float) -> int:
     """Count the Zernike terms ``M`` of the order-``n`` prolates (degree past ``c``).
 
     :param order: The harmonic order ``n >= 0``.
     :type order: int
-    :param bandwidth: The bandwidth ``c``.
-    :type bandwidth: float
+    :param space_bandwidth: The space-bandwidth number ``c``.
+    :type space_bandwidth: float
     :returns: ``max(ZERNIKE_MARGIN, ceil((c - n) / 2) + ZERNIKE_MARGIN)``.
     :rtype: int
 
     """
-    return max(ZERNIKE_MARGIN, int(np.ceil((bandwidth - order) / 2)) + ZERNIKE_MARGIN)
+    return max(
+        ZERNIKE_MARGIN, int(np.ceil((space_bandwidth - order) / 2)) + ZERNIKE_MARGIN
+    )
 
 
 def _positive_largest(vectors: np.ndarray) -> np.ndarray:
@@ -132,9 +135,9 @@ def _sign_changes(values: np.ndarray) -> int:
     return int(np.count_nonzero(np.diff(np.sign(significant))))
 
 
-def _kept(mu: np.ndarray, bandwidth: float, epsilon: float) -> int:
+def _kept(mu: np.ndarray, space_bandwidth: float, epsilon: float) -> int:
     """Count the prolates before the first ``|c mu|`` below ``epsilon``."""
-    below = np.flatnonzero(np.abs(bandwidth * mu) < epsilon)
+    below = np.flatnonzero(np.abs(space_bandwidth * mu) < epsilon)
     return int(below[0]) if below.size else mu.size
 
 
@@ -148,13 +151,15 @@ class BaseMu(ABC):
 
     @classmethod
     @abstractmethod
-    def compute(cls, order: int, bandwidth: float, zernike: np.ndarray) -> np.ndarray:
+    def compute(
+        cls, order: int, space_bandwidth: float, zernike: np.ndarray
+    ) -> np.ndarray:
         """``mu_k`` of the prolates whose Zernike coefficients are ``zernike``.
 
         :param order: The harmonic order ``n >= 0``.
         :type order: int
-        :param bandwidth: The bandwidth ``c``.
-        :type bandwidth: float
+        :param space_bandwidth: The space-bandwidth number ``c``.
+        :type space_bandwidth: float
         :param zernike: ``(M, K)`` Zernike coefficients, one prolate per column.
         :type zernike: np.ndarray
         :returns: ``(K,)`` eigenvalues of the finite Hankel operator.
@@ -167,12 +172,14 @@ class LeastSquaresMu(BaseMu):
     """The least-squares ratio of ``H phi_k`` to ``phi_k`` at fixed radii."""
 
     @classmethod
-    def compute(cls, order: int, bandwidth: float, zernike: np.ndarray) -> np.ndarray:
+    def compute(
+        cls, order: int, space_bandwidth: float, zernike: np.ndarray
+    ) -> np.ndarray:
         """See ``BaseMu.compute``."""
         size = zernike.shape[0]
         x = np.linspace(start=MU_FIT_START, stop=1.0, num=MU_FIT_POINTS)
         degree = order + 2 * np.arange(size)
-        cx = bandwidth * x[None, :]
+        cx = space_bandwidth * x[None, :]
         hankel_basis = (
             noll_vector(order=order, size=size)[:, None]
             * jv(degree[:, None] + 1, cx)
@@ -187,7 +194,9 @@ class OriginRatioMu(BaseMu):
     """The ratio of ``H phi_k``'s and ``phi_k``'s ``x^n`` coefficients."""
 
     @classmethod
-    def compute(cls, order: int, bandwidth: float, zernike: np.ndarray) -> np.ndarray:
+    def compute(
+        cls, order: int, space_bandwidth: float, zernike: np.ndarray
+    ) -> np.ndarray:
         """See ``BaseMu.compute``."""
         size = zernike.shape[0]
         m = np.arange(size)
@@ -197,7 +206,9 @@ class OriginRatioMu(BaseMu):
         )
         # x^n coefficient of J_{n+1}(c x) / (c x): (c/2)^(n+1) / (c (n+1)!).
         bessel = np.exp(
-            (order + 1) * np.log(bandwidth / 2) - np.log(bandwidth) - gammaln(order + 2)
+            (order + 1) * np.log(space_bandwidth / 2)
+            - np.log(space_bandwidth)
+            - gammaln(order + 2)
         )
         hankel = noll_vector(order=order, size=1)[0] * bessel * zernike[0]
         return hankel / (lowest @ zernike)
@@ -214,14 +225,14 @@ class BaseProlates(ABC):
     @classmethod
     @abstractmethod
     def compute(
-        cls, order: int, bandwidth: float, epsilon: float, mu: type[BaseMu]
+        cls, order: int, space_bandwidth: float, epsilon: float, mu: type[BaseMu]
     ) -> Prolates:
         """Compute the order-``n`` prolates with ``|c mu| >= epsilon``.
 
         :param order: The harmonic order ``n >= 0``.
         :type order: int
-        :param bandwidth: The bandwidth ``c > 0``.
-        :type bandwidth: float
+        :param space_bandwidth: The space-bandwidth number ``c > 0``.
+        :type space_bandwidth: float
         :param epsilon: The smallest image amplitude ``sqrt(lambda)`` kept.
         :type epsilon: float
         :param mu: The ``mu`` strategy, where the strategy uses one.
@@ -233,11 +244,12 @@ class BaseProlates(ABC):
         """
 
 
-def _check_resolved(order: int, bandwidth: float, kept: int, size: int) -> None:
+def _check_resolved(order: int, space_bandwidth: float, kept: int, size: int) -> None:
     """Raise unless ``kept`` prolates leave ``ZERNIKE_RESERVE`` spare terms."""
     if kept > size - ZERNIKE_RESERVE:
         raise ValueError(
-            f"order {order}, bandwidth {bandwidth}: {kept} prolates need more than "
+            f"order {order}, space-bandwidth number {space_bandwidth}: {kept} "
+            f"prolates need more than "
             f"{size} Zernike terms"
         )
 
@@ -251,24 +263,28 @@ class TridiagonalProlates(BaseProlates):
 
     @classmethod
     def compute(
-        cls, order: int, bandwidth: float, epsilon: float, mu: type[BaseMu]
+        cls, order: int, space_bandwidth: float, epsilon: float, mu: type[BaseMu]
     ) -> Prolates:
         """See ``BaseProlates.compute``."""
-        size = zernike_terms(order=order, bandwidth=bandwidth)
+        size = zernike_terms(order=order, space_bandwidth=space_bandwidth)
         diagonal, off_diagonal = jacobi_recurrence(order=order, size=size)
         degree = order + 2 * np.arange(size, dtype=float)
-        c2 = bandwidth * bandwidth
+        c2 = space_bandwidth * space_bandwidth
         _, vectors = eigh_tridiagonal(
             d=degree * (degree + 2.0) + c2 * (1.0 + diagonal) / 2.0,
             e=c2 * off_diagonal / 2.0,
         )
         vectors = _positive_largest(vectors=vectors)
-        values = mu.compute(order=order, bandwidth=bandwidth, zernike=vectors)
-        kept = _kept(mu=values, bandwidth=bandwidth, epsilon=epsilon)
-        _check_resolved(order=order, bandwidth=bandwidth, kept=kept, size=size)
+        values = mu.compute(
+            order=order, space_bandwidth=space_bandwidth, zernike=vectors
+        )
+        kept = _kept(mu=values, space_bandwidth=space_bandwidth, epsilon=epsilon)
+        _check_resolved(
+            order=order, space_bandwidth=space_bandwidth, kept=kept, size=size
+        )
         return Prolates(
             order=order,
-            bandwidth=bandwidth,
+            space_bandwidth=space_bandwidth,
             zernike=vectors[:, :kept],
             mu=values[:kept],
         )
@@ -279,15 +295,17 @@ class NystromProlates(BaseProlates):
 
     @classmethod
     def compute(
-        cls, order: int, bandwidth: float, epsilon: float, mu: type[BaseMu]
+        cls, order: int, space_bandwidth: float, epsilon: float, mu: type[BaseMu]
     ) -> Prolates:
         """See ``BaseProlates.compute``; ``mu`` is unused (the eigenvalues are)."""
         nodes, weights = roots_legendre(NYSTROM_NODES)
         u = (nodes + 1.0) / 2.0
         root = np.sqrt(weights / 2.0 * u)
-        kernel = root[:, None] * jv(order, bandwidth * np.outer(u, u)) * root[None, :]
+        kernel = (
+            root[:, None] * jv(order, space_bandwidth * np.outer(u, u)) * root[None, :]
+        )
         values, vectors = eigh(kernel)
-        size = zernike_terms(order=order, bandwidth=bandwidth)
+        size = zernike_terms(order=order, space_bandwidth=space_bandwidth)
         basis = RecurrenceZernike.evaluate(order=order, size=size, u=u)
         # phi(u_j) = v_j / root_j, projected with weights root_j^2.
         zernike = _positive_largest(vectors=(basis * root[None, :]) @ vectors)
@@ -295,17 +313,19 @@ class NystromProlates(BaseProlates):
         # concentrated prolates whose |mu| agree to rounding; magnitude orders
         # the rest, whose sign changes the discretization no longer resolves.
         rank = np.full(values.shape, float(NYSTROM_NODES)) - np.abs(values)
-        resolved = np.abs(bandwidth * values) > NYSTROM_ORDER_BY_ZEROS
+        resolved = np.abs(space_bandwidth * values) > NYSTROM_ORDER_BY_ZEROS
         rank[resolved] = [
             _sign_changes(values=column) for column in (zernike[:, resolved].T @ basis)
         ]
         by_rank = np.argsort(rank, kind="stable")
         values, zernike = values[by_rank], zernike[:, by_rank]
-        kept = _kept(mu=values, bandwidth=bandwidth, epsilon=epsilon)
-        _check_resolved(order=order, bandwidth=bandwidth, kept=kept, size=size)
+        kept = _kept(mu=values, space_bandwidth=space_bandwidth, epsilon=epsilon)
+        _check_resolved(
+            order=order, space_bandwidth=space_bandwidth, kept=kept, size=size
+        )
         return Prolates(
             order=order,
-            bandwidth=bandwidth,
+            space_bandwidth=space_bandwidth,
             zernike=zernike[:, :kept],
             mu=values[:kept],
         )

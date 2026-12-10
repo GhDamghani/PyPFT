@@ -125,12 +125,13 @@ def _gaussian_plan() -> ProlatePlan:
 def test_plan_derives_the_model_disk_from_the_last_ring():
     plan = _plan()
     assert plan.k_max == pytest.approx(K_MAX)
-    assert plan.bandwidth == pytest.approx(K_MAX * OBJECT_RADIUS)
+    assert plan.space_bandwidth == pytest.approx(K_MAX * OBJECT_RADIUS)
     np.testing.assert_array_equal(plan.harmonics, np.arange(-plan.n_c, plan.n_c + 1))
     np.testing.assert_array_equal(plan.sizes, plan.sizes[::-1])
     assert plan.dimension == int(np.sum(plan.sizes))
     assert (
-        plan.prolates_of(-3).size == prolates(3, plan.bandwidth, epsilon=EPSILON).size
+        plan.prolates_of(-3).size
+        == prolates(3, plan.space_bandwidth, epsilon=EPSILON).size
     )
 
 
@@ -172,7 +173,7 @@ def test_image_radius_factor(epsilon, factor):
 
 
 @pytest.mark.parametrize(
-    ("bandwidth", "epsilon", "measured"),
+    ("space_bandwidth", "epsilon", "measured"),
     [
         (64.0, 1e-3, 33),
         (64.0, 1e-6, 56),
@@ -182,17 +183,24 @@ def test_image_radius_factor(epsilon, factor):
         (512.0, 1e-12, 779),
     ],
 )
-def test_minimum_rings_reproduces_the_measured_counts(bandwidth, epsilon, measured):
+def test_minimum_rings_reproduces_the_measured_counts(
+    space_bandwidth, epsilon, measured
+):
     """The sampling law's line, fitted for ``c >= 64``, within two rings."""
-    assert abs(minimum_rings(bandwidth=bandwidth, epsilon=epsilon) - measured) <= 2
+    assert (
+        abs(minimum_rings(space_bandwidth=space_bandwidth, epsilon=epsilon) - measured)
+        <= 2
+    )
 
 
 def test_sampling_law_rings_are_well_conditioned():
-    bandwidth = 64.0
-    rings = minimum_rings(bandwidth=bandwidth, epsilon=EPSILON)
+    space_bandwidth = 64.0
+    rings = minimum_rings(space_bandwidth=space_bandwidth, epsilon=EPSILON)
     plan = ProlatePlan(
         kspace_layout=UniformPolarGrid(
-            n_radial=rings, n_angular=3, radius=(bandwidth / 4.0) * rings / (rings - 1)
+            n_radial=rings,
+            n_angular=3,
+            radius=(space_bandwidth / 4.0) * rings / (rings - 1),
         ),
         object_radius=4.0,
         epsilon=EPSILON,

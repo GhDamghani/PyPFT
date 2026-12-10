@@ -3,7 +3,8 @@
 A ``ProlatePlan`` fixes uniform polar k-space samples (``UniformPolarGrid``: ``N1``
 rings, ``N2`` spokes), an object radius ``R`` and a truncation ``epsilon``. The model
 disk is the closed disk the rings cover, ``k_max = (N1 - 1) * radius / N1``, so ring
-``j`` sits at ``u_j = j / (N1 - 1)`` of it; the bandwidth is ``c = k_max * R``.
+``j`` sits at ``u_j = j / (N1 - 1)`` of it; the space-bandwidth number is
+``c = k_max * R``.
 Harmonic ``n`` of the k-space is modelled as ``sum_k a_nk phi_|n|k(u)``, the order-
 ``|n|`` prolates with ``|c mu| >= epsilon``, for ``|n| <= n_c``:
 
@@ -101,15 +102,15 @@ class AngularTruncationWarning(UserWarning):
 # ======================================================================================
 
 
-def minimum_rings(bandwidth: float, epsilon: float) -> int:
+def minimum_rings(space_bandwidth: float, epsilon: float) -> int:
     """Estimate the fewest rings whose every ring fit has condition at most 10.
 
     The sampling law ``alpha(epsilon) c / pi + beta(epsilon)``, measured for
     ``epsilon`` = 1e-3, 1e-6, 1e-12 and interpolated in ``log10(epsilon)`` between
     them (held constant beyond them).
 
-    :param bandwidth: The bandwidth ``c = k_max R``.
-    :type bandwidth: float
+    :param space_bandwidth: The space-bandwidth number ``c = k_max R``.
+    :type space_bandwidth: float
     :param epsilon: The truncation level.
     :type epsilon: float
     :returns: The estimated ring count.
@@ -118,14 +119,14 @@ def minimum_rings(bandwidth: float, epsilon: float) -> int:
     :raises ValueError: If any argument is not strictly positive.
 
     """
-    FloatValidator.type_is_float(value=bandwidth)
-    FloatValidator.value_is_positive(value=bandwidth)
+    FloatValidator.type_is_float(value=space_bandwidth)
+    FloatValidator.value_is_positive(value=space_bandwidth)
     FloatValidator.type_is_float(value=epsilon)
     FloatValidator.value_is_positive(value=epsilon)
     log_epsilon = float(np.log10(epsilon))
     slope = np.interp(log_epsilon, SAMPLING_LAW_LOG_EPSILON, SAMPLING_LAW_SLOPE)
     offset = np.interp(log_epsilon, SAMPLING_LAW_LOG_EPSILON, SAMPLING_LAW_OFFSET)
-    return int(np.round(slope * bandwidth / np.pi + offset))
+    return int(np.round(slope * space_bandwidth / np.pi + offset))
 
 
 def image_radius_factor(epsilon: float) -> float:
@@ -284,20 +285,20 @@ class ProlatePlan:
         cap = resolved if self.n_max is None else min(self.n_max, resolved)
         orders: list[Prolates] = []
         for order in range(cap + 1):
-            computed = prolates(order, self.bandwidth, epsilon=self.epsilon)
+            computed = prolates(order, self.space_bandwidth, epsilon=self.epsilon)
             if computed.size == 0:
                 break
             orders.append(computed)
         if not orders:
             raise ValueError(
-                f"no prolate reaches epsilon={self.epsilon} at bandwidth "
-                f"{self.bandwidth}"
+                f"no prolate reaches epsilon={self.epsilon} at space-bandwidth number "
+                f"{self.space_bandwidth}"
             )
         cut_by_spokes = self.n_max is None or self.n_max > resolved
         if (
             len(orders) == resolved + 1
             and cut_by_spokes
-            and prolates(resolved + 1, self.bandwidth, epsilon=self.epsilon).size
+            and prolates(resolved + 1, self.space_bandwidth, epsilon=self.epsilon).size
         ):
             warnings.warn(
                 f"{self.kspace_layout.n_angular} spokes resolve harmonics up to "
@@ -407,12 +408,14 @@ class ProlatePlan:
         """Warn ``ProlateAdequacyWarning`` when either fit is poorly conditioned."""
         ring = float(np.max(self.condition_numbers))
         if ring > CONDITION_LIMIT:
-            needed = minimum_rings(bandwidth=self.bandwidth, epsilon=self.epsilon)
+            needed = minimum_rings(
+                space_bandwidth=self.space_bandwidth, epsilon=self.epsilon
+            )
             warnings.warn(
                 f"the worst ring fit has condition {ring:.3g} > {CONDITION_LIMIT:g}: "
-                f"{self.kspace_layout.n_radial} rings for bandwidth "
-                f"{self.bandwidth:.4g} and epsilon {self.epsilon:g}; the sampling "
-                f"law asks for about {needed}",
+                f"{self.kspace_layout.n_radial} rings for space-bandwidth number "
+                f"{self.space_bandwidth:.4g} and epsilon {self.epsilon:g}; the "
+                f"sampling law asks for about {needed}",
                 ProlateAdequacyWarning,
                 stacklevel=5,
             )
@@ -487,8 +490,8 @@ class ProlatePlan:
         return self.kspace_layout.radius * (n_radial - 1) / n_radial
 
     @property
-    def bandwidth(self) -> float:
-        """The bandwidth ``c = k_max R``.
+    def space_bandwidth(self) -> float:
+        """The space-bandwidth number ``c = k_max R``.
 
         :rtype: float
         """
