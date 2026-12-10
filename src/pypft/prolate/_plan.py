@@ -3,25 +3,30 @@
 A ``ProlatePlan`` fixes uniform polar k-space samples (``UniformPolarGrid``: ``N1``
 rings, ``N2`` spokes), an object radius ``R`` and a truncation ``epsilon``. The model
 disk is the closed disk the rings cover, ``k_max = (N1 - 1) * radius / N1``, so ring
-``j`` sits at ``u_j = j / (N1 - 1)`` of it; the bandwidth is ``c = k_max * R``.
-Harmonic ``n`` of the k-space is modelled as ``sum_k a_nk phi_|n|k(u)``, the order-
-``|n|`` prolates with ``|c mu| >= epsilon``, for ``|n| <= n_c``:
+``j`` sits at ``u_j = j / (N1 - 1)`` of it; the space-bandwidth number is
+``c = k_max * R``. Harmonic ``n`` of the k-space is modelled as
+``sum_k a_nk phi_|n|k(u)``, the order-``|n|`` prolates with ``|c mu| >= epsilon``,
+for ``|n| <= n_c``:
 
 - ``n_c = min(n_top, n_max, (N2 - 1) // 2)``, ``n_top`` the last order with a
   prolate;
-- k-space to coefficients (analysis): an angular DFT over the spokes, then per
-  harmonic the weighted least-squares ring fit (weights: the rings' cells in
-  ``u du``); exact on the span;
-- coefficients to k-space (synthesis): ``Phi_n a_n`` on the rings, then the inverse
-  DFT;
-- coefficients to image, in closed form at any point (Noll's identity):
+- k-space to coefficients (analysis ``A``, ``analyze``): an angular DFT over the
+  spokes, then per harmonic the weighted least-squares ring fit (weights: the
+  rings' cells in ``u du``); exact on the span;
+- coefficients to k-space (k-space synthesis ``S``, ``synthesize_kspace``):
+  ``Phi_n a_n`` on the rings, then the inverse DFT;
+- coefficients to image (image synthesis ``S'``, ``synthesize_image``), in closed
+  form at any point (Noll's identity):
   ``f(r, theta) = k_max^2 / (2 pi) sum_n i^|n| e^{i n theta} sum_m xi_nm
   J_{|n|+2m+1}(k_max r) / (k_max r)``, ``xi_nm = sqrt(2(l_m + 1)) (-1)^m sum_k
   V_mk a_nk``, the exact inverse Fourier transform of the model k-space (zero past
   ``k_max``), with ``F(k) = int f(x) e^{-i k.x} dx``;
 - the image on a uniform polar image grid (``N1'`` rings out to ``r_img``, ``N2' >= 2
-  n_c + 1`` spokes) and back by the weighted image fit (weights: the radii, the area
-  element ``r dr``), exact on the span.
+  n_c + 1`` spokes) and back by the weighted image fit (image analysis ``A'``,
+  ``analyze_image``; weights: the radii, the area element ``r dr``), exact on the
+  span.
+
+Harmonic ``n`` keeps ``K_n`` prolates; ``D = sum_n K_n`` is the model's dimension.
 
 ``kspace_from_image``/``image_from_kspace`` chain these maps, which makes the plan a
 ``pypft.methods.PolarFourierPlan`` between its two uniform polar grids.
@@ -32,6 +37,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
+from scipy.linalg import svd
 from scipy.special import jv
 
 from pypft.acquisition import RadialKSpace
@@ -65,11 +71,11 @@ from ._zernike import noll_vector
 CONDITION_LIMIT = 10.0
 #: The default image grid reaches a multiple of the object radius: the poorly
 #: concentrated prolates live outside it, and the image fit needs them; the smaller
-#: ``epsilon``, the farther. Measured (image fit condition <= 10): 2 at
-#: ``epsilon = 1e-6``, 4 at ``1e-12``, linear in ``log10(epsilon)`` between, held
-#: beyond.
-IMAGE_RADIUS_LOG_EPSILON = (-12.0, -6.0)
-IMAGE_RADIUS_FACTOR = (4.0, 2.0)
+#: ``epsilon``, the farther. Measured (image fit condition <= 10): 1.5 at
+#: ``epsilon = 1e-3`` (at most 3.1 for ``c`` = 40 to 500), 2 at ``1e-6``, 4 at
+#: ``1e-12``, linear in ``log10(epsilon)`` between, held beyond.
+IMAGE_RADIUS_LOG_EPSILON = (-12.0, -6.0, -3.0)
+IMAGE_RADIUS_FACTOR = (4.0, 2.0, 1.5)
 #: The default image grid has this multiple of the image Nyquist count of rings
 #: ``k_max r_img / pi``, and at least ``IMAGE_RING_MARGIN`` rings more than it.
 IMAGE_RING_OVERSAMPLING = 1.05
@@ -84,6 +90,8 @@ BESSEL_ORIGIN = 1e-12
 #: Relative tolerance of the disk's edge: the last ring is inside the disk
 #: however its radius rounds.
 DISK_EDGE_TOLERANCE = 1e-12
+#: The LAPACK SVD driver used when the default one does not converge.
+SVD_FALLBACK_DRIVER = "gesvd"
 #: Fewest rings and image rings: both ends of the disk must be sampled.
 MINIMUM_RINGS = 2
 
@@ -101,15 +109,15 @@ class AngularTruncationWarning(UserWarning):
 # ======================================================================================
 
 
-def minimum_rings(bandwidth: float, epsilon: float) -> int:
+def minimum_rings(space_bandwidth: float, epsilon: float) -> int:
     """Estimate the fewest rings whose every ring fit has condition at most 10.
 
     The sampling law ``alpha(epsilon) c / pi + beta(epsilon)``, measured for
     ``epsilon`` = 1e-3, 1e-6, 1e-12 and interpolated in ``log10(epsilon)`` between
     them (held constant beyond them).
 
-    :param bandwidth: The bandwidth ``c = k_max R``.
-    :type bandwidth: float
+    :param space_bandwidth: The space-bandwidth number ``c = k_max R``.
+    :type space_bandwidth: float
     :param epsilon: The truncation level.
     :type epsilon: float
     :returns: The estimated ring count.
@@ -118,14 +126,93 @@ def minimum_rings(bandwidth: float, epsilon: float) -> int:
     :raises ValueError: If any argument is not strictly positive.
 
     """
-    FloatValidator.type_is_float(value=bandwidth)
-    FloatValidator.value_is_positive(value=bandwidth)
+    FloatValidator.type_is_float(value=space_bandwidth)
+    FloatValidator.value_is_positive(value=space_bandwidth)
     FloatValidator.type_is_float(value=epsilon)
     FloatValidator.value_is_positive(value=epsilon)
+    slope, offset = _sampling_law(epsilon=epsilon)
+    return int(np.round(slope * space_bandwidth / np.pi + offset))
+
+
+def _sampling_law(epsilon: float) -> tuple[float, float]:
+    """Return the sampling law's ``(alpha(epsilon), beta(epsilon))``."""
     log_epsilon = float(np.log10(epsilon))
     slope = np.interp(log_epsilon, SAMPLING_LAW_LOG_EPSILON, SAMPLING_LAW_SLOPE)
     offset = np.interp(log_epsilon, SAMPLING_LAW_LOG_EPSILON, SAMPLING_LAW_OFFSET)
-    return int(np.round(slope * bandwidth / np.pi + offset))
+    return float(slope), float(offset)
+
+
+def maximum_space_bandwidth(n_radial: int, epsilon: float) -> float:
+    """Return the largest space-bandwidth number ``n_radial`` rings support.
+
+    The sampling law of ``minimum_rings`` solved for ``c``:
+    ``(n_radial - beta(epsilon)) pi / alpha(epsilon)``. Divided by ``k_max``, it is
+    the largest object radius the rings support.
+
+    :param n_radial: The ring count.
+    :type n_radial: int
+    :param epsilon: The truncation level.
+    :type epsilon: float
+    :returns: The largest space-bandwidth number.
+    :rtype: float
+    :raises TypeError: If any argument has the wrong type.
+    :raises ValueError: If ``epsilon`` is not strictly positive, or ``n_radial``
+        is not more than ``beta(epsilon)``, which supports no object.
+
+    """
+    IntValidator.type_is_int(value=n_radial)
+    FloatValidator.type_is_float(value=epsilon)
+    FloatValidator.value_is_positive(value=epsilon)
+    slope, offset = _sampling_law(epsilon=epsilon)
+    if n_radial <= offset:
+        raise ValueError(
+            f"n_radial must exceed {offset:.3g} at epsilon {epsilon:g}, got {n_radial}"
+        )
+    return float((n_radial - offset) * np.pi / slope)
+
+
+def minimum_spokes(space_bandwidth: float, epsilon: float) -> int:
+    """Return the fewest spokes resolving every harmonic the prolates have.
+
+    ``2 n_top + 1``, ``n_top`` the highest order with a prolate of ``|c mu| >=
+    epsilon``, found by bisection over the order.
+
+    :param space_bandwidth: The space-bandwidth number ``c = k_max R``.
+    :type space_bandwidth: float
+    :param epsilon: The truncation level.
+    :type epsilon: float
+    :returns: The spoke count.
+    :rtype: int
+    :raises TypeError: If any argument has the wrong type.
+    :raises ValueError: If any argument is not strictly positive, or no prolate
+        reaches ``epsilon``.
+
+    """
+    from . import prolates
+
+    FloatValidator.type_is_float(value=space_bandwidth)
+    FloatValidator.value_is_positive(value=space_bandwidth)
+    FloatValidator.type_is_float(value=epsilon)
+    FloatValidator.value_is_positive(value=epsilon)
+
+    def has_prolates(order: int) -> bool:
+        return prolates(order, space_bandwidth, epsilon=epsilon).size > 0
+
+    if not has_prolates(order=0):
+        raise ValueError(
+            f"no prolate reaches epsilon={epsilon} at space-bandwidth number "
+            f"{space_bandwidth}"
+        )
+    low, high = 0, max(1, int(np.ceil(space_bandwidth)))
+    while has_prolates(order=high):
+        low, high = high, 2 * high
+    while high - low > 1:
+        middle = (low + high) // 2
+        if has_prolates(order=middle):
+            low = middle
+        else:
+            high = middle
+    return 2 * low + 1
 
 
 def image_radius_factor(epsilon: float) -> float:
@@ -177,10 +264,18 @@ def _weighted_fit(matrix: np.ndarray, weights: np.ndarray) -> tuple[np.ndarray, 
     """Return ``(M^H W M)^-1 M^H W`` and the condition of ``sqrt(W) M``.
 
     One thin SVD ``sqrt(W) M = U S V^H`` gives both: the fit is ``V S^-1 U^H
-    sqrt(W)`` and the condition ``S_0 / S_-1``.
+    sqrt(W)`` and the condition ``S_0 / S_-1``. LAPACK's divide-and-conquer SVD
+    (``gesdd``) can fail to converge on some builds; the slower ``gesvd`` takes over
+    then.
     """
     root = np.sqrt(weights)
-    left, singular, right = np.linalg.svd(root[:, None] * matrix, full_matrices=False)
+    weighted = root[:, None] * matrix
+    try:
+        left, singular, right = np.linalg.svd(weighted, full_matrices=False)
+    except np.linalg.LinAlgError:
+        left, singular, right = svd(
+            weighted, full_matrices=False, lapack_driver=SVD_FALLBACK_DRIVER
+        )
     fit = (right.conj().T / singular[None, :]) @ (left.conj().T * root[None, :])
     return fit, float(singular[0] / singular[-1])
 
@@ -284,20 +379,20 @@ class ProlatePlan:
         cap = resolved if self.n_max is None else min(self.n_max, resolved)
         orders: list[Prolates] = []
         for order in range(cap + 1):
-            computed = prolates(order, self.bandwidth, epsilon=self.epsilon)
+            computed = prolates(order, self.space_bandwidth, epsilon=self.epsilon)
             if computed.size == 0:
                 break
             orders.append(computed)
         if not orders:
             raise ValueError(
-                f"no prolate reaches epsilon={self.epsilon} at bandwidth "
-                f"{self.bandwidth}"
+                f"no prolate reaches epsilon={self.epsilon} at space-bandwidth number "
+                f"{self.space_bandwidth}"
             )
         cut_by_spokes = self.n_max is None or self.n_max > resolved
         if (
             len(orders) == resolved + 1
             and cut_by_spokes
-            and prolates(resolved + 1, self.bandwidth, epsilon=self.epsilon).size
+            and prolates(resolved + 1, self.space_bandwidth, epsilon=self.epsilon).size
         ):
             warnings.warn(
                 f"{self.kspace_layout.n_angular} spokes resolve harmonics up to "
@@ -407,12 +502,23 @@ class ProlatePlan:
         """Warn ``ProlateAdequacyWarning`` when either fit is poorly conditioned."""
         ring = float(np.max(self.condition_numbers))
         if ring > CONDITION_LIMIT:
-            needed = minimum_rings(bandwidth=self.bandwidth, epsilon=self.epsilon)
+            needed = minimum_rings(
+                space_bandwidth=self.space_bandwidth, epsilon=self.epsilon
+            )
+            supported = ""
+            n_radial = self.kspace_layout.n_radial
+            if n_radial > _sampling_law(epsilon=self.epsilon)[1]:
+                largest = maximum_space_bandwidth(
+                    n_radial=n_radial, epsilon=self.epsilon
+                )
+                supported = (
+                    f", or an object radius of at most {largest / self.k_max:.4g}"
+                )
             warnings.warn(
                 f"the worst ring fit has condition {ring:.3g} > {CONDITION_LIMIT:g}: "
-                f"{self.kspace_layout.n_radial} rings for bandwidth "
-                f"{self.bandwidth:.4g} and epsilon {self.epsilon:g}; the sampling "
-                f"law asks for about {needed}",
+                f"{self.kspace_layout.n_radial} rings for space-bandwidth number "
+                f"{self.space_bandwidth:.4g} and epsilon {self.epsilon:g}; the "
+                f"sampling law asks for about {needed}{supported}",
                 ProlateAdequacyWarning,
                 stacklevel=5,
             )
@@ -487,8 +593,8 @@ class ProlatePlan:
         return self.kspace_layout.radius * (n_radial - 1) / n_radial
 
     @property
-    def bandwidth(self) -> float:
-        """The bandwidth ``c = k_max R``.
+    def space_bandwidth(self) -> float:
+        """The space-bandwidth number ``c = k_max R``.
 
         :rtype: float
         """

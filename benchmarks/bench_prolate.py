@@ -35,7 +35,7 @@ from pypft.prolate._zernike import jacobi_recurrence
 ZERNIKE_ORDER = 20
 ZERNIKE_SIZE = 260
 ZERNIKE_POINTS = 512
-BANDWIDTHS = (40.0, 500.0)
+SPACE_BANDWIDTHS = (40.0, 500.0)
 PROLATE_ORDER = 10
 EPSILON = 1e-12
 
@@ -49,33 +49,34 @@ def test_bench_zernike(benchmark, implementation):
     )
 
 
-@pytest.mark.parametrize("bandwidth", BANDWIDTHS)
+@pytest.mark.parametrize("space_bandwidth", SPACE_BANDWIDTHS)
 @pytest.mark.parametrize("implementation", list(MuImplementation))
-def test_bench_mu(benchmark, implementation, bandwidth):
+def test_bench_mu(benchmark, implementation, space_bandwidth):
     """``mu`` of every eigenvector of the tridiagonal prolates of one order."""
-    size = zernike_terms(order=PROLATE_ORDER, bandwidth=bandwidth)
+    size = zernike_terms(order=PROLATE_ORDER, space_bandwidth=space_bandwidth)
     d, o = jacobi_recurrence(order=PROLATE_ORDER, size=size)
     degree = PROLATE_ORDER + 2 * np.arange(size, dtype=float)
     _, vectors = eigh_tridiagonal(
-        d=degree * (degree + 2) + bandwidth**2 * (1 + d) / 2, e=bandwidth**2 * o / 2
+        d=degree * (degree + 2) + space_bandwidth**2 * (1 + d) / 2,
+        e=space_bandwidth**2 * o / 2,
     )
     benchmark(
         _MU[implementation].compute,
         order=PROLATE_ORDER,
-        bandwidth=bandwidth,
+        space_bandwidth=space_bandwidth,
         zernike=vectors,
     )
 
 
 @pytest.mark.parametrize(
-    ("implementation", "bandwidth"),
+    ("implementation", "space_bandwidth"),
     [
         (ProlateImplementation.NAIVE, 40.0),
         (ProlateImplementation.TRIDIAGONAL, 40.0),
         (ProlateImplementation.TRIDIAGONAL, 500.0),
     ],
 )
-def test_bench_prolates(benchmark, implementation, bandwidth):
+def test_bench_prolates(benchmark, implementation, space_bandwidth):
     """One order's prolates, uncached, with the default ``mu``.
 
     ``NAIVE`` (Nystrom, fixed nodes) does not resolve ``c = 500``.
@@ -83,7 +84,7 @@ def test_bench_prolates(benchmark, implementation, bandwidth):
     benchmark(
         _PROLATES[implementation].compute,
         order=PROLATE_ORDER,
-        bandwidth=bandwidth,
+        space_bandwidth=space_bandwidth,
         epsilon=EPSILON,
         mu=_MU[MuImplementation.NAIVE],
     )

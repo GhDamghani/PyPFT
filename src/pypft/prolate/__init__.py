@@ -30,7 +30,9 @@ from ._plan import (
     ProlatePlan,
     ProlateSpectrum,
     image_radius_factor,
+    maximum_space_bandwidth,
     minimum_rings,
+    minimum_spokes,
 )
 from ._prolates import (
     BaseMu,
@@ -62,7 +64,9 @@ __all__ = [
     "Prolates",
     "ZernikeImplementation",
     "image_radius_factor",
+    "maximum_space_bandwidth",
     "minimum_rings",
+    "minimum_spokes",
     "noll_vector",
     "prolates",
     "zernike_radial",
@@ -171,19 +175,19 @@ def zernike_radial(
 @lru_cache(maxsize=PROLATE_CACHE_MAXSIZE)
 def _cached_prolates(
     order: int,
-    bandwidth: float,
+    space_bandwidth: float,
     epsilon: float,
     implementation: ProlateImplementation,
     mu: MuImplementation,
 ) -> Prolates:
     return _PROLATES[implementation].compute(
-        order=order, bandwidth=bandwidth, epsilon=epsilon, mu=_MU[mu]
+        order=order, space_bandwidth=space_bandwidth, epsilon=epsilon, mu=_MU[mu]
     )
 
 
 def prolates(
     order: int,
-    bandwidth: float,
+    space_bandwidth: float,
     *,
     epsilon: float = DEFAULT_EPSILON,
     implementation: ProlateImplementation = DEFAULT_PROLATE_IMPLEMENTATION,
@@ -195,9 +199,9 @@ def prolates(
 
     :param order: The harmonic order ``n`` (its absolute value is used).
     :type order: int
-    :param bandwidth: The bandwidth ``c > 0`` (k-space disk radius times object
-        radius, in radians).
-    :type bandwidth: float
+    :param space_bandwidth: The space-bandwidth number ``c > 0`` (k-space disk
+        radius times object radius, in radians).
+    :type space_bandwidth: float
     :param epsilon: The smallest image amplitude ``sqrt(lambda)`` kept.
     :type epsilon: float
     :param implementation: The prolate strategy.
@@ -213,8 +217,8 @@ def prolates(
 
     """
     IntValidator.type_is_int(value=order)
-    FloatValidator.type_is_float(value=bandwidth)
-    FloatValidator.value_is_positive(value=bandwidth)
+    FloatValidator.type_is_float(value=space_bandwidth)
+    FloatValidator.value_is_positive(value=space_bandwidth)
     FloatValidator.type_is_float(value=epsilon)
     FloatValidator.value_is_positive(value=epsilon)
     EnumValidator.type_is_enum(value=implementation)
@@ -225,7 +229,7 @@ def prolates(
     EnumValidator.value_is_enum_member(value=mu, enum_class=MuImplementation)
     return _cached_prolates(
         order=abs(order),
-        bandwidth=float(bandwidth),
+        space_bandwidth=float(space_bandwidth),
         epsilon=float(epsilon),
         implementation=implementation,
         mu=mu,

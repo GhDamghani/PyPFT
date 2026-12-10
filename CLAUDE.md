@@ -276,7 +276,7 @@ Tests mirror it under `tests/bessel_zero/`.
 ## Architecture: the prolate method (`src/pypft/prolate/`)
 
 The PPFT (white paper `.local_files/prolate_pft/`, App. B the implementer's brief). Building
-blocks: `zernike_radial` (`ZernikeImplementation`), `prolates(order, bandwidth, *, epsilon,
+blocks: `zernike_radial` (`ZernikeImplementation`), `prolates(order, space_bandwidth, *, epsilon,
 implementation, mu)` -> `Prolates` (`ProlateImplementation`: `NAIVE` Nystrom reference,
 `TRIDIAGONAL` default; `MuImplementation`), cached by every argument. `ProlatePlan(kspace_layout:
 UniformPolarGrid, *, object_radius, epsilon, n_max=None, image_grid=None, implementation)`
@@ -285,7 +285,7 @@ UniformPolarGrid, *, object_radius, epsilon, n_max=None, image_grid=None, implem
 and its condition). Key points:
 
 - **The model disk is the last ring**: `k_max = (N1 - 1) * radius / N1`, rings at `j / (N1 - 1)`,
-  bandwidth `c = k_max R`; `evaluate_kspace` treats the last ring as inside however it rounds
+  space-bandwidth number `c = k_max R`; `evaluate_kspace` treats the last ring as inside however it rounds
   (`DISK_EDGE_TOLERANCE`). `n_c = min(n_top, n_max, (N2 - 1) // 2)`.
 - **Four maps**, block diagonal after the angular DFT (`/ N2`): `analyze` (ring fit `P_n`, weights
   the rings' cells in `u du`), `synthesize_kspace` (`Phi_n`), `synthesize_image` (`G_n`, closed
@@ -293,14 +293,16 @@ and its condition). Key points:
   `r`). `image_from_kspace = G A`, `kspace_from_image = S G^+`; `evaluate_image`/`evaluate_kspace`
   at any points; `closure` is `||S A x - x|| / ||x||` (not accuracy). `ProlateSpectrum` holds
   `(H, K_max[, batch])` coefficients, zero-padded past each `K_n`.
-- **Default image grid**: `2 n_c + 1` spokes, out to `image_radius_factor(epsilon) * R` (2 at
-  `epsilon >= 1e-6`, 4 at `<= 1e-12`, measured: smaller `epsilon` keeps prolates that live farther
+- **Default image grid**: `2 n_c + 1` spokes, out to `image_radius_factor(epsilon) * R` (1.5 at
+  `epsilon >= 1e-3`, 2 at `1e-6`, 4 at `<= 1e-12`, measured: smaller `epsilon` keeps prolates that live farther
   out), `max(ceil(1.05 q), ceil(q) + 3)` rings, `q = k_max r_img / pi` (the margin matters at small
   `c`).
 - **Warnings**: `AngularTruncationWarning` when the spokes cut harmonics the prolates have (not when
   `n_max` already cuts them); `ProlateAdequacyWarning` when any ring or image fit's condition
-  exceeds `CONDITION_LIMIT` (10), naming `minimum_rings(bandwidth, epsilon)` (the sampling law,
-  interpolated in `log10(epsilon)`). The white paper's own 40x128 Gaussian warns (condition 317)
+  exceeds `CONDITION_LIMIT` (10), naming `minimum_rings(space_bandwidth, epsilon)` (the sampling law,
+  interpolated in `log10(epsilon)`) and the largest object radius the rings support
+  (`maximum_space_bandwidth(n_radial, epsilon) / k_max`, the law solved for `c`).
+  `minimum_spokes(space_bandwidth, epsilon)` is `2 n_top + 1` (bisection over the order). The white paper's own 40x128 Gaussian warns (condition 317)
   yet reconstructs to 3.6e-14. A harmonic with more prolates than rings or image rings raises.
 - **Apply strategies** (`_apply.py`, `ApplyImplementation`): `NAIVE` (per-call weighted `lstsq`),
   `PRECOMPUTED`, `STACKED` (zero-padded stacks, one batched matmul; default, numbers in its

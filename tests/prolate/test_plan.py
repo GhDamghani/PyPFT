@@ -18,7 +18,9 @@ from pypft.prolate import (
     ProlatePlan,
     ProlateSpectrum,
     image_radius_factor,
+    maximum_space_bandwidth,
     minimum_rings,
+    minimum_spokes,
     prolates,
 )
 
@@ -125,12 +127,13 @@ def _gaussian_plan() -> ProlatePlan:
 def test_plan_derives_the_model_disk_from_the_last_ring():
     plan = _plan()
     assert plan.k_max == pytest.approx(K_MAX)
-    assert plan.bandwidth == pytest.approx(K_MAX * OBJECT_RADIUS)
+    assert plan.space_bandwidth == pytest.approx(K_MAX * OBJECT_RADIUS)
     np.testing.assert_array_equal(plan.harmonics, np.arange(-plan.n_c, plan.n_c + 1))
     np.testing.assert_array_equal(plan.sizes, plan.sizes[::-1])
     assert plan.dimension == int(np.sum(plan.sizes))
     assert (
-        plan.prolates_of(-3).size == prolates(3, plan.bandwidth, epsilon=EPSILON).size
+        plan.prolates_of(-3).size
+        == prolates(3, plan.space_bandwidth, epsilon=EPSILON).size
     )
 
 
@@ -165,14 +168,15 @@ def test_white_paper_gaussian_has_the_white_papers_image_grid():
 
 
 @pytest.mark.parametrize(
-    ("epsilon", "factor"), [(1e-3, 2.0), (1e-6, 2.0), (1e-9, 3.0), (1e-12, 4.0)]
+    ("epsilon", "factor"),
+    [(1e-2, 1.5), (1e-3, 1.5), (1e-6, 2.0), (1e-9, 3.0), (1e-12, 4.0)],
 )
 def test_image_radius_factor(epsilon, factor):
     assert image_radius_factor(epsilon=epsilon) == pytest.approx(factor)
 
 
 @pytest.mark.parametrize(
-    ("bandwidth", "epsilon", "measured"),
+    ("space_bandwidth", "epsilon", "measured"),
     [
         (64.0, 1e-3, 33),
         (64.0, 1e-6, 56),
@@ -182,17 +186,24 @@ def test_image_radius_factor(epsilon, factor):
         (512.0, 1e-12, 779),
     ],
 )
-def test_minimum_rings_reproduces_the_measured_counts(bandwidth, epsilon, measured):
+def test_minimum_rings_reproduces_the_measured_counts(
+    space_bandwidth, epsilon, measured
+):
     """The sampling law's line, fitted for ``c >= 64``, within two rings."""
-    assert abs(minimum_rings(bandwidth=bandwidth, epsilon=epsilon) - measured) <= 2
+    assert (
+        abs(minimum_rings(space_bandwidth=space_bandwidth, epsilon=epsilon) - measured)
+        <= 2
+    )
 
 
 def test_sampling_law_rings_are_well_conditioned():
-    bandwidth = 64.0
-    rings = minimum_rings(bandwidth=bandwidth, epsilon=EPSILON)
+    space_bandwidth = 64.0
+    rings = minimum_rings(space_bandwidth=space_bandwidth, epsilon=EPSILON)
     plan = ProlatePlan(
         kspace_layout=UniformPolarGrid(
-            n_radial=rings, n_angular=3, radius=(bandwidth / 4.0) * rings / (rings - 1)
+            n_radial=rings,
+            n_angular=3,
+            radius=(space_bandwidth / 4.0) * rings / (rings - 1),
         ),
         object_radius=4.0,
         epsilon=EPSILON,
@@ -282,6 +293,50 @@ def test_n_max_below_the_spokes_limit_cuts_harmonics_silently():
     assert plan.n_c == 10
 
 
+@pytest.mark.parametrize("epsilon", [1e-3, 1e-6, 1e-12])
+@pytest.mark.parametrize("space_bandwidth", [16.0, 64.0, 512.0])
+def test_maximum_space_bandwidth_inverts_the_sampling_law(space_bandwidth, epsilon):
+    rings = minimum_rings(space_bandwidth=space_bandwidth, epsilon=epsilon)
+    largest = maximum_space_bandwidth(n_radial=rings, epsilon=epsilon)
+    assert minimum_rings(space_bandwidth=largest, epsilon=epsilon) == rings
+
+
+def test_maximum_space_bandwidth_rejects_rings_supporting_no_object():
+    with pytest.raises(ValueError, match="n_radial must exceed"):
+        maximum_space_bandwidth(n_radial=3, epsilon=1e-3)
+
+
+@pytest.mark.parametrize("epsilon", [1e-3, 1e-6])
+@pytest.mark.parametrize("space_bandwidth", [4.0, 16.0, 40.0])
+def test_minimum_spokes_resolve_the_last_order_with_a_prolate(space_bandwidth, epsilon):
+    n_top = (minimum_spokes(space_bandwidth=space_bandwidth, epsilon=epsilon) - 1) // 2
+    assert prolates(n_top, space_bandwidth, epsilon=epsilon).size > 0
+    assert prolates(n_top + 1, space_bandwidth, epsilon=epsilon).size == 0
+
+
+def test_minimum_spokes_cut_no_harmonic():
+    spokes = minimum_spokes(space_bandwidth=K_MAX * OBJECT_RADIUS, epsilon=EPSILON)
+    with warnings.catch_warnings():
+        warnings.simplefilter(action="error", category=AngularTruncationWarning)
+        plan = ProlatePlan(
+            kspace_layout=_layout(spokes=spokes),
+            object_radius=OBJECT_RADIUS,
+            epsilon=EPSILON,
+        )
+    assert 2 * plan.n_c + 1 == spokes
+    with pytest.warns(AngularTruncationWarning):
+        ProlatePlan(
+            kspace_layout=_layout(spokes=spokes - 2),
+            object_radius=OBJECT_RADIUS,
+            epsilon=EPSILON,
+        )
+
+
+def test_minimum_spokes_reject_a_space_bandwidth_without_prolates():
+    with pytest.raises(ValueError, match="no prolate reaches"):
+        minimum_spokes(space_bandwidth=1e-3, epsilon=0.5)
+
+
 def test_too_few_rings_warn_inadequacy_at_the_callers_line():
     rings = prolates(0, K_MAX * OBJECT_RADIUS, epsilon=EPSILON).size + 1
     with pytest.warns(ProlateAdequacyWarning, match="ring fit") as record:
@@ -291,6 +346,8 @@ def test_too_few_rings_warn_inadequacy_at_the_callers_line():
             epsilon=EPSILON,
         )
     assert record[0].filename == __file__
+    largest = maximum_space_bandwidth(n_radial=rings, epsilon=EPSILON) / K_MAX
+    assert f"object radius of at most {largest:.4g}" in str(record[0].message)
 
 
 def test_an_image_grid_inside_the_object_warns_inadequacy():
@@ -635,3 +692,20 @@ def test_single_precision_samples_are_transformed_in_double_precision():
     assert plan.closure(x.astype(np.complex64)) == plan.closure(
         x.astype(np.complex64).astype(np.complex128)
     )
+
+
+def test_weighted_fit_falls_back_when_the_svd_does_not_converge(monkeypatch):
+    from pypft.prolate import _plan
+
+    rng = np.random.default_rng(seed=0)
+    matrix = rng.standard_normal(size=(12, 5))
+    weights = rng.uniform(low=0.5, high=2.0, size=12)
+    expected, condition = _plan._weighted_fit(matrix=matrix, weights=weights)
+
+    def failing_svd(*args, **kwargs):
+        raise np.linalg.LinAlgError("SVD did not converge")
+
+    monkeypatch.setattr(np.linalg, "svd", failing_svd)
+    fit, fallback_condition = _plan._weighted_fit(matrix=matrix, weights=weights)
+    np.testing.assert_allclose(fit, expected, rtol=1e-12, atol=1e-12)
+    assert fallback_condition == pytest.approx(condition, rel=1e-12)

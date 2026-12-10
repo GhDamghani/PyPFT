@@ -259,7 +259,7 @@ def compute_maze_uniform_difference() -> dict[str, Any]:
 # --------------------------------------------------------------------------------------
 
 #: Bandwidth and orders of the paper's independent singular-value check.
-PROLATE_NYSTROM_BANDWIDTH = 40.0
+PROLATE_NYSTROM_SPACE_BANDWIDTH = 40.0
 PROLATE_NYSTROM_ORDERS = (0, 10, 30)
 #: Only the singular values above this are stored: below it the discretization's
 #: rounding (about 1e-14 absolute) dominates.
@@ -275,11 +275,13 @@ def compute_prolate_nystrom() -> dict[str, Any]:
     """
     values = {}
     for order in PROLATE_NYSTROM_ORDERS:
-        amplitudes = singular_values(order=order, bandwidth=PROLATE_NYSTROM_BANDWIDTH)
+        amplitudes = singular_values(
+            order=order, space_bandwidth=PROLATE_NYSTROM_SPACE_BANDWIDTH
+        )
         values[str(order)] = amplitudes[amplitudes > PROLATE_NYSTROM_FLOOR].tolist()
     return {
         "inputs": {
-            "bandwidth": PROLATE_NYSTROM_BANDWIDTH,
+            "space_bandwidth": PROLATE_NYSTROM_SPACE_BANDWIDTH,
             "orders": list(PROLATE_NYSTROM_ORDERS),
             "floor": PROLATE_NYSTROM_FLOOR,
         },
@@ -291,7 +293,7 @@ def compute_prolate_nystrom() -> dict[str, Any]:
 # Prolate plan: the closed-form image against brute-force quadrature
 # --------------------------------------------------------------------------------------
 
-#: A small plan: bandwidth ``c = k_max R = 16``.
+#: A small plan: space-bandwidth number ``c = k_max R = 16``.
 PPFT_BRUTE_FORCE_K_MAX = 8.0
 PPFT_BRUTE_FORCE_OBJECT_RADIUS = 2.0
 PPFT_BRUTE_FORCE_RINGS = 22

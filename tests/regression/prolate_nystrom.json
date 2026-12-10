@@ -2,7 +2,7 @@
  "family": "prolate_nystrom",
  "pypft_version": "0.16.0",
  "inputs": {
-  "bandwidth": 40.0,
+  "space_bandwidth": 40.0,
   "orders": [
    0,
    10,

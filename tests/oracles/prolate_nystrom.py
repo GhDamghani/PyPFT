@@ -14,13 +14,15 @@ from scipy.special import jv, roots_legendre
 NODES = 240
 
 
-def singular_values(order: int, bandwidth: float, *, nodes: int = NODES) -> np.ndarray:
+def singular_values(
+    order: int, space_bandwidth: float, *, nodes: int = NODES
+) -> np.ndarray:
     """``|c mu_k|`` of the order-``n`` finite Hankel operator, decreasing.
 
     :param order: The harmonic order ``n >= 0``.
     :type order: int
-    :param bandwidth: The bandwidth ``c > 0``.
-    :type bandwidth: float
+    :param space_bandwidth: The space-bandwidth number ``c > 0``.
+    :type space_bandwidth: float
     :param nodes: The number of Gauss-Legendre nodes.
     :type nodes: int
     :returns: ``nodes`` values, decreasing.
@@ -30,5 +32,5 @@ def singular_values(order: int, bandwidth: float, *, nodes: int = NODES) -> np.n
     x, w = roots_legendre(nodes)
     u = (x + 1.0) / 2.0
     root = np.sqrt(w / 2.0 * u)
-    kernel = root[:, None] * jv(order, bandwidth * np.outer(u, u)) * root[None, :]
-    return np.sort(np.abs(bandwidth * np.linalg.eigvalsh(kernel)))[::-1]
+    kernel = root[:, None] * jv(order, space_bandwidth * np.outer(u, u)) * root[None, :]
+    return np.sort(np.abs(space_bandwidth * np.linalg.eigvalsh(kernel)))[::-1]
