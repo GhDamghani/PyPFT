@@ -19,8 +19,7 @@ uniform-polar-to-grid bridge, and the `check_adequacy`/`check_nyquist_adequacy` 
 strategy implementations, accepting a single `(radial, angular)` sample or a `(radial, angular, batch)`
 batch of them),
 `src/pypft/bessel_zero/domains.py` (`PolarDomain`/`BaseSignal`, the typed legal-move shell over `transform.py`'s numerics),
-`src/pypft/ring.py` (the ring-consistent route, the accurate but only approximately invertible alternative
-to the exact path), `src/pypft/acquisition/` (experimental radial k-space
+`src/pypft/prolate/` (the prolate method, the PPFT), `src/pypft/acquisition/` (experimental radial k-space
 converted into PyPFT's uniform polar layout: per-array-layout readers, a selection of a single sample or a
 batch), `src/pypft/samples/` (downloads test samples
 too large to commit from their public sources), `src/pypft/viz.py` (`plot_signal`/`BaseSignal.plot`,
@@ -101,9 +100,10 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
   view. Dev tooling like the benchmarks: not part of `uv run pytest` or the quality gate, and the
   diagram is not committed anywhere, so nothing goes stale when `src/` changes.
 - Regenerate the README figures: `uv run python scripts/make_readme_figures.py [--output-dir <path>]`
-  (needs the downloaded MD-CNN sample; ~20 s for the ring-route reconstruction) writes
+  (needs the downloaded MD-CNN sample; ~15 s, mostly building the prolate plan) writes
   `docs/_static/readme/` -- `cardiac.png` (coil-0 k-space disk cropped to the radius every spoke
-  reaches, next to `inverse_pft_ring`'s root-sum-of-squares image), `maze_pipeline.png` (the maze
+  reaches, next to a `ProlatePlan`'s root-sum-of-squares image, `R = 160` px, `epsilon = 1e-3`, cropped
+  to the object disk), `maze_pipeline.png` (the maze
   fixture's four domains, magnitude only, frequency side on a 4-decade log scale) and
   `pipeline_light.svg`/`pipeline_dark.svg` (one per GitHub theme, picked by `<picture>`). `README.md`
   references them by `raw.githubusercontent.com/.../main/...` URLs so they also render on PyPI;
@@ -140,11 +140,7 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
   `notebooks/bz_03_domains.ipynb`, loaded with `plt.imread`, feeds `kspace_from_image` directly),
   `maze_uniform_polar.tif` (same format, goes through `resample_uniform_polar` first; its `kspace_from_image`
   is within 7.8e-3 relative L2 of the on-grid fixture's), `maze_cartesian.png` (`render_cartesian`'s
-  display) and `maze_source.png` (the same maze evaluated on a pixel grid). A third sampler,
-  `sample_maze_rings(maze, *, grid, ..., n_quadrature=DEFAULT_RING_QUADRATURE)` (1024 angles), returns the
-  maze's complex spatial harmonics on each harmonic's own true rings (the ring route's input, `[0, 255]`
-  scale) and writes **no** file: `maze_polar.tif` stays the only maze fixture. At the default 576x48 grid
-  it takes ~18s. The default grid triggers
+  display) and `maze_source.png` (the same maze evaluated on a pixel grid). The default grid triggers
   `check_adequacy`'s `AdequacyWarning` (predicted 0.43 > 0.25): expected, since the grid is fixed by the
   committed fixture, and `tests/test_make_maze.py` wraps `main()` in `pytest.warns`. The grid
   size is bounded by `jn_zeros` cost: 576x48 takes ~8s, 784x96 ~70s. The defaults reproduce the
@@ -250,7 +246,7 @@ push to `main` or `develop`. Implementation details:
 `src/pypft/__init__.py` re-exports the public surface, listed in `__all__` (which keeps `flake8`'s
 `F401` satisfied for a pure re-export module): the axis vocabulary, the DHT API, the geometry
 functions, `pypft.methods` (`PolarFourierPlan`, `PolarSampleLayout`, `PolarPoints`,
-`UniformPolarGrid`), the generic viz (`plot_polar`, `render_cartesian`), the ring-route API, and the
+`UniformPolarGrid`), the generic viz (`plot_polar`, `render_cartesian`), and the
 Bessel-zero method's everyday names (`BesselZeroGrid`, `BesselZeroPlan`, `LimitKind`, the samplers
 and resamplers, the domain signals, `plot_signal`, `render_signal`, `PFTTrace`,
 `trace_kspace_from_image`/`trace_image_from_kspace`). `pypft.bessel_zero.__all__` additionally
@@ -360,7 +356,7 @@ points:
   against a `BesselZeroGrid`), and `value_has_ndim_in(value, ndims)` (general-purpose rank check). The polar
   layer's "a single sample or a batch" rank check is `pypft.axes._value_is_polar_sample_or_batch` (built
   on `value_has_ndim_in` with `POLAR_SAMPLE_NDIM`), shared by `kspace_from_image`/`image_from_kspace`,
-  `pypft.bessel_zero.BaseSignal`, `resample_uniform_polar` and `pypft.ring`; `scaled_hankel` accepts any rank
+  `pypft.bessel_zero.BaseSignal` and `resample_uniform_polar`; `scaled_hankel` accepts any rank
   (`value_is_at_least_1d` plus its two distinct named axes). `MatplotlibValidator` (`type_is_axes`, `type_is_figure`) covers
   `pypft.viz`'s `Axes`/`Figure` arguments and its `PFTTrace.figures` field, ordered before `NumpyValidator`
   (third-party classes are alphabetical: `matplotlib` before `numpy`). `IntValidator.value1_is_less_than_value2`,
@@ -478,13 +474,11 @@ the instance, since the underlying `pypft.dht.sample_points` call is already mem
   `grid.R > radius`, `NotImplementedError` for band-limited grids, and warns
   `AngularUpsamplingWarning(UserWarning)` when the data has fewer spokes than the grid. Both classes are
   reachable via `pypft.bessel_zero.grid.*` only, like `AdequacyWarning`. Tests: `tests/bessel_zero/test_resample.py`. Its input
-  checks live in the private `_validate_uniform_polar(values, grid, radius, *, caller)`, shared with
-  `pypft.ring`'s uniform samplers so all accept exactly the same input; its `extent`/`extent_name`
-  keywords name what must fit inside `radius` (`grid.R` on the space side, `max(grid.rho)` on the
-  frequency side). Its required keyword `stacklevel` is 4 everywhere: both public resamplers go through
-  `_resample_uniform_polar_onto`, and every ring entry point through `_sample_harmonics_uniform_polar`, so
-  the `AngularUpsamplingWarning` points at the user's line on every path — pinned by
-  `tests/test_ring.py::test_angular_upsampling_warning_points_at_the_callers_line`.
+  checks live in the private `_validate_uniform_polar(values, grid, radius, *, extent, extent_name,
+  caller)`; `extent`/`extent_name` name what must fit inside `radius` (`grid.R` on the space side,
+  `max(grid.rho)` on the frequency side). Both public resamplers go through `_resample_uniform_polar_onto`,
+  so `_UPSAMPLING_STACKLEVEL` (4) points the `AngularUpsamplingWarning` at the user's line — pinned by
+  `tests/bessel_zero/test_resample.py::test_angular_upsampling_warning_points_at_the_callers_line`.
 - **`resample_uniform_polar_frequency(values, grid, *, radius)`** is the frequency-domain counterpart (uniform
   polar k-space, `radius` in radians per unit of `grid.R`) onto `grid.rho`/`grid.psi`: `image_from_kspace`'s input.
   The private helpers `_resample_matching_spokes`/`_resample_other_spokes` take the target radii
@@ -561,52 +555,6 @@ is introduced here, only composition. Key points:
 - `tests/fixtures.py` holds the shared Gaussian oracle (`gaussian_f`/`gaussian_F`) and a code-generated
   Shepp-Logan phantom (`shepp_logan_phantom`, no binary test asset) used for a qualitative round-trip check,
   since the Gaussian oracle alone is circularly symmetric and would not catch every axis mix-up.
-
-## Architecture: the ring-consistent route (`src/pypft/ring.py`)
-
-The **exact path** (`kspace_from_image`/`image_from_kspace`, the domain chain) stays the default everywhere — notebooks'
-main line, quickstart, fixtures. `pypft.ring` is the clearly labeled alternative for accuracy against the
-continuous transform: it avoids the spoke-to-harmonic identification on both sides, with no new DHT/DFT
-kernel. Rationale, measurements and the trade-off: `DESIGN_NOTES.md`, "PFT: the exact path and the
-ring-consistent route." Key points:
-
-- **Three stages.** (1) *True rings in*: `sample_harmonics_cartesian(image, grid, *, n_quadrature=None)`
-  (bilinear `cv2.remap` at `n_quadrature` angles per ring, `sample_cartesian`'s convention; default
-  `max(n_angular, ceil(2*pi*R))`, `R` in pixels) or `sample_harmonics_uniform_polar(values, grid, *,
-  radius)` (radial `CubicSpline` onto each order's `grid.r` row, quadrature over the data's own spokes —
-  no angular interpolation) return a spatial-harmonic array on `angular_dft`'s scale (×`n_angular`), the
-  values of a `PolarSpatialHarmonicSignal`. (2) the existing `scaled_hankel`. (3) `evaluate_frequency`
-  evaluates each `F_n` at every spoke's own `rho_qm` through the DHT's Fourier-Bessel expansion and sums
-  `(1/N2) sum_n F_n e^{i n psi_q}`; `evaluate_space` is the space-side mirror. `forward_pft_ring(values,
-  grid, *, radius=None)`: `radius` omitted → Cartesian image, given → uniform polar data.
-- **`_off_grid_kernel(order_in, zeros_out, zeros_in, output: Direction)`** is `(2/j_nN) J_n(u j_nk) /
-  J_{n+1}(j_nk)**2` applied to `Y^{nN} x`, with `u = j_qm / j_nN` on the frequency side and `u = j_qm /
-  j_qN` on the space side — the two sides differ only in that denominator (an easy bug to reintroduce:
-  they are **not** the same matrix). At `q == n` both reduce to `Y^{nN}`. Harmonics `±n` and spokes `±q`
-  share orders (`_orders(grid)`), so `(N2/2+1)**2` matrices of `N1**2` direct `jv` values are built per
-  call.
-- **Cost, thread pool, no cache.** The output stage dominates (~0.6s at 382x15, ~8s at 200x63, ~19s at
-  576x48 on 16 cores). `scipy.special.jv` releases the GIL, so output orders run on a
-  `ThreadPoolExecutor` (~10x); nothing is cached, since a per-grid cache would be 1.7 GB at 576x48. It is a
-  single implementation, not a `PFTImplementation` strategy (a different discretization, not the same one
-  faster).
-- **`inverse_pft_ring(F, grid, *, radius=None)` with `radius` reads uniform polar frequency data** (k-space):
-  `_sample_harmonics_uniform_polar(..., direction=Direction.INVERSE)` splines every data spoke onto each
-  order's `grid.rho` row and sums over the data's own spokes -- the frequency mirror of the forward
-  uniform sampler, with no central-gap extrapolation since uniform data starts at frequency 0. Its batch
-  axis goes through `pypft.axes._validate_batch_axis`, which every method shares. Measured:
-  8.2e-8 (centered Gaussian) where the exact path is 0.34, and on measured cardiac k-space it is the only
-  path giving a recognizable image (`DESIGN_NOTES.md`, "PFT: the exact path and the ring-consistent
-  route").
-- **`inverse_pft_ring(F, grid)` from grid samples is approximate**, on the grid's frequency spokes: per-spoke
-  cubic spline onto every order's `rho_nm` (0 past a spoke's last sample; extrapolated inside the
-  central gap), quadrature, inverse `scaled_hankel`, `evaluate_space`. It is accurate only when the
-  frequency grid's central gap holds little of the transform (round trip 1.4e-4 at 382x15, R=40) and
-  fails otherwise (1.6 at 200x63, R=10) — documented, not a bug to "fix" cheaply (zero/constant gap fills
-  measured worse).
-- `LimitKind.SPACE_LIMITED` only (`NotImplementedError` otherwise); trailing batch axis everywhere; the
-  evaluators/`inverse_pft_ring` reuse `transform._validate_pft_input`. Tests: `tests/test_ring.py` (every
-  tolerance a measured value with margin; ~5s).
 
 ## Architecture: typed domain objects (`src/pypft/bessel_zero/domains.py`)
 
@@ -1037,11 +985,9 @@ Bessel-zero series:
   section: `(382, 63)` fails `check_adequacy`, `(96, 15)` fails both checks (`band_limit=12`), warnings
   recorded with `warnings.catch_warnings(record=True)`; forward `E_avg` degrades while the round trip
   stays at rounding error; relative L2 reported beside every `E_avg`; an off-center-Gaussian section
-  showing where the error sits; then "Two paths": exact path vs. `forward_pft_ring` from uniform samples
-  on the same off-center Gaussian (error maps, relative L2, round trip), when to use which, the maze
-  both ways (`maze_polar.tif` vs. `sample_maze_rings`, imported from `../scripts/make_maze.py` via
-  `importlib`, ~40s), and an analytic disk check on a 192x48, `R=1` grid (exact path 2.70, ring
-  0.067). `bz_01`'s uniform-grid section points to it.
+  showing where the error sits; then "When the identification matters": when to use the exact path,
+  and a pointer to the prolate method for uniform polar data. `bz_01`'s uniform-grid section points to
+  it.
 - `bz_05_pft_properties.ipynb` — builds `E^-`/`E^+` in-notebook from Part I's Eq. 32 (`pft_kernels`,
   dimensionless; `kspace_from_image = 2*pi*R**2 * E^-`, `image_from_kspace = E^+.T / (2*pi*R**2)`,
   checked by transforming an identity batch), then orthogonality, the non-unitarity figure, delta pair,
@@ -1051,7 +997,8 @@ Bessel-zero series:
 - `bz_06_measured_kspace.ipynb` — the MD-CNN excerpt read as a coil batch (as in `03`), a
   `BesselZeroGrid(128, 98, R=208)` checked against the data radius, the exact path
   (`resample_uniform_polar_frequency` -> `image_from_kspace`, coil root-sum-of-squares) next to the
-  labeled ring-consistent route (`inverse_pft_ring(..., radius=...)`, ~15 s).
+  prolate method (`ProlatePlan.from_kspace`, `object_radius=160`, `epsilon=1e-3`, `n_max` at the spokes'
+  limit, ~12 s to build), which alone shows the anatomy.
 
 Internal plumbing (the DHT's N-D generalization, the DFT's strategies) gets no notebook of its own.
 Notebooks link to each other with plain Markdown links to the `.ipynb` file

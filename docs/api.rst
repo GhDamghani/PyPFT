@@ -85,12 +85,6 @@ pypft.prolate
 .. automodule:: pypft.prolate
    :members:
 
-pypft.ring
-----------
-
-.. automodule:: pypft.ring
-   :members:
-
 pypft.acquisition
 -----------------
 

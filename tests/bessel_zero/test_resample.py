@@ -9,6 +9,9 @@ row index is a spoke, and the transform identifies it with a harmonic"), that th
 Every tolerance is a measured value with a stated margin.
 """
 
+from collections.abc import Callable
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -276,6 +279,24 @@ def test_fewer_spokes_than_the_grid_warn(n_spokes: int) -> None:
         resampled = resample_uniform_polar(values=uniform, grid=_GRID, radius=_RADIUS)
     assert resampled.shape == (_GRID.n_radial, _GRID.n_angular)
     assert np.all(np.isfinite(resampled))
+
+
+@pytest.mark.parametrize(
+    argnames="resampler, radius",
+    argvalues=[
+        (resample_uniform_polar, _RADIUS),
+        (resample_uniform_polar_frequency, 25.0),
+    ],
+)
+def test_angular_upsampling_warning_points_at_the_callers_line(
+    resampler: Callable[..., np.ndarray], radius: float
+) -> None:
+    """Both resamplers attribute the warning to the line that called them."""
+    few_spokes = np.ones(shape=(_GRID.n_radial, 7))
+    with pytest.warns(AngularUpsamplingWarning) as record:
+        resampler(values=few_spokes, grid=_GRID, radius=radius)
+    # Path equality, since Windows reports the same file with either drive case.
+    assert Path(record[0].filename) == Path(__file__)
 
 
 # ======================================================================================
