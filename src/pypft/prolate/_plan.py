@@ -4,25 +4,29 @@ A ``ProlatePlan`` fixes uniform polar k-space samples (``UniformPolarGrid``: ``N
 rings, ``N2`` spokes), an object radius ``R`` and a truncation ``epsilon``. The model
 disk is the closed disk the rings cover, ``k_max = (N1 - 1) * radius / N1``, so ring
 ``j`` sits at ``u_j = j / (N1 - 1)`` of it; the space-bandwidth number is
-``c = k_max * R``.
-Harmonic ``n`` of the k-space is modelled as ``sum_k a_nk phi_|n|k(u)``, the order-
-``|n|`` prolates with ``|c mu| >= epsilon``, for ``|n| <= n_c``:
+``c = k_max * R``. Harmonic ``n`` of the k-space is modelled as
+``sum_k a_nk phi_|n|k(u)``, the order-``|n|`` prolates with ``|c mu| >= epsilon``,
+for ``|n| <= n_c``:
 
 - ``n_c = min(n_top, n_max, (N2 - 1) // 2)``, ``n_top`` the last order with a
   prolate;
-- k-space to coefficients (analysis): an angular DFT over the spokes, then per
-  harmonic the weighted least-squares ring fit (weights: the rings' cells in
-  ``u du``); exact on the span;
-- coefficients to k-space (synthesis): ``Phi_n a_n`` on the rings, then the inverse
-  DFT;
-- coefficients to image, in closed form at any point (Noll's identity):
+- k-space to coefficients (analysis ``A``, ``analyze``): an angular DFT over the
+  spokes, then per harmonic the weighted least-squares ring fit (weights: the
+  rings' cells in ``u du``); exact on the span;
+- coefficients to k-space (k-space synthesis ``S``, ``synthesize_kspace``):
+  ``Phi_n a_n`` on the rings, then the inverse DFT;
+- coefficients to image (image synthesis ``S'``, ``synthesize_image``), in closed
+  form at any point (Noll's identity):
   ``f(r, theta) = k_max^2 / (2 pi) sum_n i^|n| e^{i n theta} sum_m xi_nm
   J_{|n|+2m+1}(k_max r) / (k_max r)``, ``xi_nm = sqrt(2(l_m + 1)) (-1)^m sum_k
   V_mk a_nk``, the exact inverse Fourier transform of the model k-space (zero past
   ``k_max``), with ``F(k) = int f(x) e^{-i k.x} dx``;
 - the image on a uniform polar image grid (``N1'`` rings out to ``r_img``, ``N2' >= 2
-  n_c + 1`` spokes) and back by the weighted image fit (weights: the radii, the area
-  element ``r dr``), exact on the span.
+  n_c + 1`` spokes) and back by the weighted image fit (image analysis ``A'``,
+  ``analyze_image``; weights: the radii, the area element ``r dr``), exact on the
+  span.
+
+Harmonic ``n`` keeps ``K_n`` prolates; ``D = sum_n K_n`` is the model's dimension.
 
 ``kspace_from_image``/``image_from_kspace`` chain these maps, which makes the plan a
 ``pypft.methods.PolarFourierPlan`` between its two uniform polar grids.
