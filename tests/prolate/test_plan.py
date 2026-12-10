@@ -168,7 +168,8 @@ def test_white_paper_gaussian_has_the_white_papers_image_grid():
 
 
 @pytest.mark.parametrize(
-    ("epsilon", "factor"), [(1e-3, 2.0), (1e-6, 2.0), (1e-9, 3.0), (1e-12, 4.0)]
+    ("epsilon", "factor"),
+    [(1e-2, 1.5), (1e-3, 1.5), (1e-6, 2.0), (1e-9, 3.0), (1e-12, 4.0)],
 )
 def test_image_radius_factor(epsilon, factor):
     assert image_radius_factor(epsilon=epsilon) == pytest.approx(factor)

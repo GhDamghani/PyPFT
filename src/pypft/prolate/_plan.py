@@ -66,11 +66,11 @@ from ._zernike import noll_vector
 CONDITION_LIMIT = 10.0
 #: The default image grid reaches a multiple of the object radius: the poorly
 #: concentrated prolates live outside it, and the image fit needs them; the smaller
-#: ``epsilon``, the farther. Measured (image fit condition <= 10): 2 at
-#: ``epsilon = 1e-6``, 4 at ``1e-12``, linear in ``log10(epsilon)`` between, held
-#: beyond.
-IMAGE_RADIUS_LOG_EPSILON = (-12.0, -6.0)
-IMAGE_RADIUS_FACTOR = (4.0, 2.0)
+#: ``epsilon``, the farther. Measured (image fit condition <= 10): 1.5 at
+#: ``epsilon = 1e-3`` (at most 3.1 for ``c`` = 40 to 500), 2 at ``1e-6``, 4 at
+#: ``1e-12``, linear in ``log10(epsilon)`` between, held beyond.
+IMAGE_RADIUS_LOG_EPSILON = (-12.0, -6.0, -3.0)
+IMAGE_RADIUS_FACTOR = (4.0, 2.0, 1.5)
 #: The default image grid has this multiple of the image Nyquist count of rings
 #: ``k_max r_img / pi``, and at least ``IMAGE_RING_MARGIN`` rings more than it.
 IMAGE_RING_OVERSAMPLING = 1.05
