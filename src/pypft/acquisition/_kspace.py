@@ -9,7 +9,7 @@ sample into two spokes, the samples after the center at the line's own angle and
 samples before it, reversed, at the opposite angle. ``L`` lines at uniform angles over
 half a turn become ``2 * L`` uniform spokes over a full turn: a uniform polar array in
 the frequency domain, ``pypft.bessel_zero.resample_uniform_polar_frequency``'s and
-``pypft.inverse_pft_ring``'s input. ``RadialKSpace`` carries it, with the frequency
+``pypft.prolate.ProlatePlan``'s input. ``RadialKSpace`` carries it, with the frequency
 radius it covers.
 """
 
@@ -67,10 +67,10 @@ class RadialKSpace:
     n_angular``, in PyPFT's angle convention (measured on image coordinates, from
     ``+x`` toward ``+y``). Radial sample ``k`` of ``n_radial`` sits at frequency
     ``k * radius / n_radial`` on every spoke, so ``radius`` is the ``radius`` argument
-    of ``pypft.bessel_zero.resample_uniform_polar_frequency`` and of
-    ``pypft.inverse_pft_ring``. It is in radians per pixel, where a pixel is one
-    sample of the image an inverse DFT of one whole readout gives: a grid's ``R`` in
-    those pixels matches it.
+    of ``pypft.bessel_zero.resample_uniform_polar_frequency`` and the ``radius`` of
+    ``pypft.prolate.ProlatePlan``'s k-space layout. It is in radians per pixel,
+    where a pixel is one sample of the image an inverse DFT of one whole readout
+    gives: a grid's ``R``, or a plan's ``object_radius``, in those pixels matches it.
 
     Not comparable with ``==`` (``eq=False``), since its ``values`` is an array.
 

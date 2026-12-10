@@ -4,8 +4,8 @@
 polar spokes, and ``RadialKSpace`` carries the result. These tests build lines from an
 analytic 2-D Fourier transform, so every converted sample has a known value, and pin
 the layout, every accepted line ordering, the rejected trajectories, the radius, the
-file round trip, and the result's fitness for both paths (``inverse_pft_ring`` with
-``radius`` and ``resample_uniform_polar_frequency``). Every tolerance is a measured
+file round trip, and the result's fitness for both methods (``ProlatePlan.from_kspace``
+and ``resample_uniform_polar_frequency``). Every tolerance is a measured
 value with a stated margin.
 """
 
@@ -27,7 +27,7 @@ from pypft.bessel_zero.resample import (
     resample_uniform_polar_frequency,
 )
 from pypft.dft import harmonics
-from pypft.ring import inverse_pft_ring
+from pypft.prolate import ProlatePlan
 
 # ======================================================================================
 # An analytic acquisition
@@ -307,18 +307,29 @@ def test_save_and_load_reject_invalid_paths(tmp_path: Path) -> None:
 _GRID = BesselZeroGrid(n_radial=40, n_angular=31, R=48.0)
 
 
-def test_converted_kspace_feeds_the_ring_route() -> None:
+#: The prolate plan's object radius: the Gaussian is below 1e-12 past it.
+_OBJECT_RADIUS = 24.0
+
+
+def test_converted_kspace_feeds_the_prolate_plan() -> None:
     kspace = radial_lines_to_polar(
         lines=_lines(angles=_uniform_angles()),
         angles=_uniform_angles(),
         center_index=_CENTER,
     )
-    f = inverse_pft_ring(F=kspace.values, grid=_GRID, radius=kspace.radius)
-    r, theta = _GRID.r.T, _GRID.theta[np.newaxis, :]
-    expected = _gaussian(x=r * np.cos(theta), y=r * np.sin(theta))
+    # Every harmonic the 128 spokes resolve: no angular truncation to warn about.
+    plan = ProlatePlan.from_kspace(
+        kspace,
+        object_radius=_OBJECT_RADIUS,
+        epsilon=1e-6,
+        n_max=(kspace.values.shape[1] - 1) // 2,
+    )
+    f = plan.image_from_kspace(values=kspace.values)
+    radii, angles = plan.image_layout.radii, plan.image_layout.angles[np.newaxis, :]
+    expected = _gaussian(x=radii * np.cos(angles), y=radii * np.sin(angles))
     error = np.linalg.norm(f - expected) / np.linalg.norm(expected)
-    # Measured 2.4e-5 relative L2.
-    assert error < 1e-4
+    # Measured 9.2e-12 relative L2.
+    assert error < 1e-10
 
 
 def test_converted_kspace_feeds_the_exact_path_resampler() -> None:

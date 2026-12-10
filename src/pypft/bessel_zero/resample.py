@@ -25,6 +25,9 @@ from pypft.utils.validators import FloatValidator, NumpyValidator
 
 #: The fewest uniform radial samples a cubic spline can be fitted through.
 _MIN_UNIFORM_RADIAL_SAMPLES = 2
+#: ``AngularUpsamplingWarning``'s stack level: past ``_validate_uniform_polar``,
+#: ``_resample_uniform_polar_onto`` and the public resampler, to the user's call.
+_UPSAMPLING_STACKLEVEL = 4
 
 
 class AngularUpsamplingWarning(UserWarning):
@@ -109,14 +112,12 @@ def _validate_uniform_polar(
     extent: float,
     extent_name: str,
     caller: str,
-    stacklevel: int,
 ) -> None:
     """Validate uniform polar data against the grid it is put on.
 
-    Shared by every function that reads uniform polar data onto a grid
-    (``resample_uniform_polar``/``resample_uniform_polar_frequency`` here, and
-    ``pypft.ring``'s uniform-polar samplers), so all of them accept exactly the same
-    input.
+    Shared by ``resample_uniform_polar`` and ``resample_uniform_polar_frequency``
+    through ``_resample_uniform_polar_onto``, so both accept exactly the same input
+    and the angular-upsampling warning reaches the user's call at one fixed depth.
 
     :param values: A uniform polar array, ``(radial, angular)`` or a batch
         ``(radial, angular, batch)``.
@@ -133,9 +134,6 @@ def _validate_uniform_polar(
     :type extent_name: str
     :param caller: The public function's name, for the error messages.
     :type caller: str
-    :param stacklevel: The ``warnings.warn`` stack level that reaches the user's
-        call: one for this helper, plus one per function between it and that call.
-    :type stacklevel: int
     :raises TypeError: If any argument has the wrong type.
     :raises ValueError: If ``values`` is neither a single sample nor a batch, has fewer
         than two radial samples, no spokes, or a non-finite element, or ``radius``
@@ -176,7 +174,7 @@ def _validate_uniform_polar(
                 f"angular detail the data does not hold."
             ),
             category=AngularUpsamplingWarning,
-            stacklevel=stacklevel,
+            stacklevel=_UPSAMPLING_STACKLEVEL,
         )
 
 
@@ -333,9 +331,9 @@ def resample_uniform_polar_frequency(
 
     The frequency grid reaches farther on high-order spokes, up to about
     ``(n_radial + n_angular / 4) * pi / grid.R``, and the data must cover that.
-    ``pypft.inverse_pft_ring`` with ``radius`` reads the same data without the exact
-    path's spoke-to-harmonic identification; ``DESIGN_NOTES.md``, "PFT: the exact
-    path and the ring-consistent route," compares the two on measured k-space.
+    ``pypft.prolate.ProlatePlan`` reads the same data without the exact path's
+    spoke-to-harmonic identification; ``DESIGN_NOTES.md``, "PFT: the exact path on
+    uniform polar data," measures the identification's cost on measured k-space.
 
     :param values: A uniform polar frequency-domain array, ``(radial, angular)`` or a
         batch ``(radial, angular, batch)``, real or complex, with at least two radial
@@ -408,7 +406,6 @@ def _resample_uniform_polar_onto(
     :rtype: np.ndarray
 
     """
-    # stacklevel=4: past the validator, this helper and the public resampler.
     _validate_uniform_polar(
         values=values,
         grid=grid,
@@ -416,7 +413,6 @@ def _resample_uniform_polar_onto(
         extent=extent,
         extent_name=extent_name,
         caller=caller,
-        stacklevel=4,
     )
     n_radial, n_spokes = values.shape[PolarAxis.RADIAL], values.shape[PolarAxis.ANGULAR]
     radii = _uniform_polar_radii(n_radial=n_radial, radius=radius)

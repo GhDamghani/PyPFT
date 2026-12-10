@@ -32,14 +32,6 @@ from .dht import (
 )
 from .geometry import cartesian_to_polar, polar_to_cartesian
 from .methods import PolarFourierPlan, PolarPoints, PolarSampleLayout, UniformPolarGrid
-from .ring import (
-    evaluate_frequency,
-    evaluate_space,
-    forward_pft_ring,
-    inverse_pft_ring,
-    sample_harmonics_cartesian,
-    sample_harmonics_uniform_polar,
-)
 from .viz import plot_polar, render_cartesian
 
 __all__ = [
@@ -62,12 +54,8 @@ __all__ = [
     "PolarSpatialHarmonicSignal",
     "UniformPolarGrid",
     "cartesian_to_polar",
-    "evaluate_frequency",
-    "evaluate_space",
-    "forward_pft_ring",
     "hankel_transform",
     "inverse_hankel_transform",
-    "inverse_pft_ring",
     "plot_polar",
     "plot_signal",
     "polar_to_cartesian",
@@ -76,8 +64,6 @@ __all__ = [
     "resample_uniform_polar",
     "resample_uniform_polar_frequency",
     "sample_cartesian",
-    "sample_harmonics_cartesian",
-    "sample_harmonics_uniform_polar",
     "sample_points",
     "trace_image_from_kspace",
     "trace_kspace_from_image",
