@@ -30,7 +30,9 @@ from ._plan import (
     ProlatePlan,
     ProlateSpectrum,
     image_radius_factor,
+    maximum_space_bandwidth,
     minimum_rings,
+    minimum_spokes,
 )
 from ._prolates import (
     BaseMu,
@@ -62,7 +64,9 @@ __all__ = [
     "Prolates",
     "ZernikeImplementation",
     "image_radius_factor",
+    "maximum_space_bandwidth",
     "minimum_rings",
+    "minimum_spokes",
     "noll_vector",
     "prolates",
     "zernike_radial",

@@ -18,7 +18,9 @@ from pypft.prolate import (
     ProlatePlan,
     ProlateSpectrum,
     image_radius_factor,
+    maximum_space_bandwidth,
     minimum_rings,
+    minimum_spokes,
     prolates,
 )
 
@@ -290,6 +292,50 @@ def test_n_max_below_the_spokes_limit_cuts_harmonics_silently():
     assert plan.n_c == 10
 
 
+@pytest.mark.parametrize("epsilon", [1e-3, 1e-6, 1e-12])
+@pytest.mark.parametrize("space_bandwidth", [16.0, 64.0, 512.0])
+def test_maximum_space_bandwidth_inverts_the_sampling_law(space_bandwidth, epsilon):
+    rings = minimum_rings(space_bandwidth=space_bandwidth, epsilon=epsilon)
+    largest = maximum_space_bandwidth(n_radial=rings, epsilon=epsilon)
+    assert minimum_rings(space_bandwidth=largest, epsilon=epsilon) == rings
+
+
+def test_maximum_space_bandwidth_rejects_rings_supporting_no_object():
+    with pytest.raises(ValueError, match="n_radial must exceed"):
+        maximum_space_bandwidth(n_radial=3, epsilon=1e-3)
+
+
+@pytest.mark.parametrize("epsilon", [1e-3, 1e-6])
+@pytest.mark.parametrize("space_bandwidth", [4.0, 16.0, 40.0])
+def test_minimum_spokes_resolve_the_last_order_with_a_prolate(space_bandwidth, epsilon):
+    n_top = (minimum_spokes(space_bandwidth=space_bandwidth, epsilon=epsilon) - 1) // 2
+    assert prolates(n_top, space_bandwidth, epsilon=epsilon).size > 0
+    assert prolates(n_top + 1, space_bandwidth, epsilon=epsilon).size == 0
+
+
+def test_minimum_spokes_cut_no_harmonic():
+    spokes = minimum_spokes(space_bandwidth=K_MAX * OBJECT_RADIUS, epsilon=EPSILON)
+    with warnings.catch_warnings():
+        warnings.simplefilter(action="error", category=AngularTruncationWarning)
+        plan = ProlatePlan(
+            kspace_layout=_layout(spokes=spokes),
+            object_radius=OBJECT_RADIUS,
+            epsilon=EPSILON,
+        )
+    assert 2 * plan.n_c + 1 == spokes
+    with pytest.warns(AngularTruncationWarning):
+        ProlatePlan(
+            kspace_layout=_layout(spokes=spokes - 2),
+            object_radius=OBJECT_RADIUS,
+            epsilon=EPSILON,
+        )
+
+
+def test_minimum_spokes_reject_a_space_bandwidth_without_prolates():
+    with pytest.raises(ValueError, match="no prolate reaches"):
+        minimum_spokes(space_bandwidth=1e-3, epsilon=0.5)
+
+
 def test_too_few_rings_warn_inadequacy_at_the_callers_line():
     rings = prolates(0, K_MAX * OBJECT_RADIUS, epsilon=EPSILON).size + 1
     with pytest.warns(ProlateAdequacyWarning, match="ring fit") as record:
@@ -299,6 +345,8 @@ def test_too_few_rings_warn_inadequacy_at_the_callers_line():
             epsilon=EPSILON,
         )
     assert record[0].filename == __file__
+    largest = maximum_space_bandwidth(n_radial=rings, epsilon=EPSILON) / K_MAX
+    assert f"object radius of at most {largest:.4g}" in str(record[0].message)
 
 
 def test_an_image_grid_inside_the_object_warns_inadequacy():

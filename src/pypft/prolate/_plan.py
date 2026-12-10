@@ -123,10 +123,89 @@ def minimum_rings(space_bandwidth: float, epsilon: float) -> int:
     FloatValidator.value_is_positive(value=space_bandwidth)
     FloatValidator.type_is_float(value=epsilon)
     FloatValidator.value_is_positive(value=epsilon)
+    slope, offset = _sampling_law(epsilon=epsilon)
+    return int(np.round(slope * space_bandwidth / np.pi + offset))
+
+
+def _sampling_law(epsilon: float) -> tuple[float, float]:
+    """Return the sampling law's ``(alpha(epsilon), beta(epsilon))``."""
     log_epsilon = float(np.log10(epsilon))
     slope = np.interp(log_epsilon, SAMPLING_LAW_LOG_EPSILON, SAMPLING_LAW_SLOPE)
     offset = np.interp(log_epsilon, SAMPLING_LAW_LOG_EPSILON, SAMPLING_LAW_OFFSET)
-    return int(np.round(slope * space_bandwidth / np.pi + offset))
+    return float(slope), float(offset)
+
+
+def maximum_space_bandwidth(n_radial: int, epsilon: float) -> float:
+    """Return the largest space-bandwidth number ``n_radial`` rings support.
+
+    The sampling law of ``minimum_rings`` solved for ``c``:
+    ``(n_radial - beta(epsilon)) pi / alpha(epsilon)``. Divided by ``k_max``, it is
+    the largest object radius the rings support.
+
+    :param n_radial: The ring count.
+    :type n_radial: int
+    :param epsilon: The truncation level.
+    :type epsilon: float
+    :returns: The largest space-bandwidth number.
+    :rtype: float
+    :raises TypeError: If any argument has the wrong type.
+    :raises ValueError: If ``epsilon`` is not strictly positive, or ``n_radial``
+        is not more than ``beta(epsilon)``, which supports no object.
+
+    """
+    IntValidator.type_is_int(value=n_radial)
+    FloatValidator.type_is_float(value=epsilon)
+    FloatValidator.value_is_positive(value=epsilon)
+    slope, offset = _sampling_law(epsilon=epsilon)
+    if n_radial <= offset:
+        raise ValueError(
+            f"n_radial must exceed {offset:.3g} at epsilon {epsilon:g}, got {n_radial}"
+        )
+    return float((n_radial - offset) * np.pi / slope)
+
+
+def minimum_spokes(space_bandwidth: float, epsilon: float) -> int:
+    """Return the fewest spokes resolving every harmonic the prolates have.
+
+    ``2 n_top + 1``, ``n_top`` the highest order with a prolate of ``|c mu| >=
+    epsilon``, found by bisection over the order.
+
+    :param space_bandwidth: The space-bandwidth number ``c = k_max R``.
+    :type space_bandwidth: float
+    :param epsilon: The truncation level.
+    :type epsilon: float
+    :returns: The spoke count.
+    :rtype: int
+    :raises TypeError: If any argument has the wrong type.
+    :raises ValueError: If any argument is not strictly positive, or no prolate
+        reaches ``epsilon``.
+
+    """
+    from . import prolates
+
+    FloatValidator.type_is_float(value=space_bandwidth)
+    FloatValidator.value_is_positive(value=space_bandwidth)
+    FloatValidator.type_is_float(value=epsilon)
+    FloatValidator.value_is_positive(value=epsilon)
+
+    def has_prolates(order: int) -> bool:
+        return prolates(order, space_bandwidth, epsilon=epsilon).size > 0
+
+    if not has_prolates(order=0):
+        raise ValueError(
+            f"no prolate reaches epsilon={epsilon} at space-bandwidth number "
+            f"{space_bandwidth}"
+        )
+    low, high = 0, max(1, int(np.ceil(space_bandwidth)))
+    while has_prolates(order=high):
+        low, high = high, 2 * high
+    while high - low > 1:
+        middle = (low + high) // 2
+        if has_prolates(order=middle):
+            low = middle
+        else:
+            high = middle
+    return 2 * low + 1
 
 
 def image_radius_factor(epsilon: float) -> float:
@@ -411,11 +490,20 @@ class ProlatePlan:
             needed = minimum_rings(
                 space_bandwidth=self.space_bandwidth, epsilon=self.epsilon
             )
+            supported = ""
+            n_radial = self.kspace_layout.n_radial
+            if n_radial > _sampling_law(epsilon=self.epsilon)[1]:
+                largest = maximum_space_bandwidth(
+                    n_radial=n_radial, epsilon=self.epsilon
+                )
+                supported = (
+                    f", or an object radius of at most {largest / self.k_max:.4g}"
+                )
             warnings.warn(
                 f"the worst ring fit has condition {ring:.3g} > {CONDITION_LIMIT:g}: "
                 f"{self.kspace_layout.n_radial} rings for space-bandwidth number "
                 f"{self.space_bandwidth:.4g} and epsilon {self.epsilon:g}; the "
-                f"sampling law asks for about {needed}",
+                f"sampling law asks for about {needed}{supported}",
                 ProlateAdequacyWarning,
                 stacklevel=5,
             )
