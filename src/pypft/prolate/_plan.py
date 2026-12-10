@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
+from scipy.linalg import svd
 from scipy.special import jv
 
 from pypft.acquisition import RadialKSpace
@@ -89,6 +90,8 @@ BESSEL_ORIGIN = 1e-12
 #: Relative tolerance of the disk's edge: the last ring is inside the disk
 #: however its radius rounds.
 DISK_EDGE_TOLERANCE = 1e-12
+#: The LAPACK SVD driver used when the default one does not converge.
+SVD_FALLBACK_DRIVER = "gesvd"
 #: Fewest rings and image rings: both ends of the disk must be sampled.
 MINIMUM_RINGS = 2
 
@@ -261,10 +264,18 @@ def _weighted_fit(matrix: np.ndarray, weights: np.ndarray) -> tuple[np.ndarray, 
     """Return ``(M^H W M)^-1 M^H W`` and the condition of ``sqrt(W) M``.
 
     One thin SVD ``sqrt(W) M = U S V^H`` gives both: the fit is ``V S^-1 U^H
-    sqrt(W)`` and the condition ``S_0 / S_-1``.
+    sqrt(W)`` and the condition ``S_0 / S_-1``. LAPACK's divide-and-conquer SVD
+    (``gesdd``) can fail to converge on some builds; the slower ``gesvd`` takes over
+    then.
     """
     root = np.sqrt(weights)
-    left, singular, right = np.linalg.svd(root[:, None] * matrix, full_matrices=False)
+    weighted = root[:, None] * matrix
+    try:
+        left, singular, right = np.linalg.svd(weighted, full_matrices=False)
+    except np.linalg.LinAlgError:
+        left, singular, right = svd(
+            weighted, full_matrices=False, lapack_driver=SVD_FALLBACK_DRIVER
+        )
     fit = (right.conj().T / singular[None, :]) @ (left.conj().T * root[None, :])
     return fit, float(singular[0] / singular[-1])
 
