@@ -20,3 +20,6 @@ docs/.jupyter_cache/
 
 # Test samples downloaded by `python -m pypft.samples`, never committed
 /tests/samples/P01_slc1_phs1_lins196_cols416_cha4.mat
+
+# Equation numbers written by the paper build for `proofs/run_proofs.py`
+/proofs/equations.json
