@@ -15,6 +15,7 @@ from pypft.prolate import (
     CONDITION_LIMIT,
     AngularTruncationWarning,
     ApplyImplementation,
+    ImageImplementation,
     ProlateAdequacyWarning,
     ProlatePlan,
     ProlateSpectrum,
@@ -483,6 +484,36 @@ def test_discrete_image_is_the_closed_form(implementation):
     layout = plan.image_layout
     closed = plan.evaluate_image(spectrum, radii=layout.radii, angles=_angles(layout))
     assert _relative(plan.synthesize_image(spectrum), closed) <= 1e-14
+
+
+@over_strategies(ImageImplementation)
+def test_image_strategies_agree_inside_and_outside_the_object(implementation):
+    plan = _plan()
+    spectrum = _spectrum(plan, batch=BATCH)
+    radii = np.linspace(start=0.0, stop=3.0 * OBJECT_RADIUS, num=31)[:, None]
+    angles = np.linspace(start=-np.pi, stop=np.pi, num=5)[None, :]
+    reference = plan.evaluate_image(
+        spectrum,
+        radii=radii,
+        angles=angles,
+        implementation=ImageImplementation.BESSEL_SERIES,
+    )
+    values = plan.evaluate_image(
+        spectrum, radii=radii, angles=angles, implementation=implementation
+    )
+    assert values.shape == (31, 5, BATCH)
+    assert _relative(values, reference) <= 1e-13
+
+
+def test_image_implementation_is_validated():
+    plan = _plan()
+    with pytest.raises(TypeError):
+        plan.evaluate_image(
+            _spectrum(plan),
+            radii=np.zeros(1),
+            angles=np.zeros(1),
+            implementation="DISK_PROLATES",  # type: ignore[arg-type]
+        )
 
 
 @over_strategies(ApplyImplementation)

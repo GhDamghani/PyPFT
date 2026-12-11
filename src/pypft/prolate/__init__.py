@@ -28,7 +28,9 @@ from ._apply import DEFAULT_APPLY_IMPLEMENTATION, ApplyImplementation
 from ._build import DEFAULT_BUILD_IMPLEMENTATION, BuildImplementation
 from ._plan import (
     CONDITION_LIMIT,
+    DEFAULT_IMAGE_IMPLEMENTATION,
     AngularTruncationWarning,
+    ImageImplementation,
     ProlateAdequacyWarning,
     ProlatePlan,
     ProlateSpectrum,
@@ -53,6 +55,7 @@ __all__ = [
     "CONDITION_LIMIT",
     "DEFAULT_APPLY_IMPLEMENTATION",
     "DEFAULT_BUILD_IMPLEMENTATION",
+    "DEFAULT_IMAGE_IMPLEMENTATION",
     "DEFAULT_EPSILON",
     "DEFAULT_PROLATE_IMPLEMENTATION",
     "DEFAULT_MU_IMPLEMENTATION",
@@ -61,6 +64,7 @@ __all__ = [
     "AngularTruncationWarning",
     "ApplyImplementation",
     "BuildImplementation",
+    "ImageImplementation",
     "ProlateImplementation",
     "MuImplementation",
     "ProlateAdequacyWarning",

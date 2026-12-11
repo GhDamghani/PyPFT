@@ -311,7 +311,16 @@ serial, mostly one thin SVD per fit giving both the fit and its condition; the i
   yet reconstructs to 3.6e-14. A harmonic with more prolates than rings or image rings raises.
 - **Apply strategies** (`_apply.py`, `ApplyImplementation`): `NAIVE` (per-call weighted `lstsq`),
   `PRECOMPUTED`, `STACKED` (zero-padded stacks, one batched matmul; default, numbers in its
-  docstring). Tests: `tests/prolate/test_plan.py` (~1.4 s; every exact property over every
+  docstring), `NUMBA` (parallel loops skipping the padding; slower than `STACKED`, shipped
+  anyway). `STACKED` alone (`ARRAY_API_APPLY_IMPLEMENTATIONS`) also takes any array-API
+  array: the four maps and `image_from_kspace`/`kspace_from_image` run on its library and
+  device, the angular DFT as a phase-matrix product, the stacks copied per `(plan, side,
+  namespace, device)` by the `lru_cache`d `_device_operands`; `ProlateSpectrum` then holds
+  that library's array. `closure`, `evaluate_*`, `from_flat`/`flat` stay NumPy only.
+- **Image at any point** (`evaluate_image(..., implementation=ImageImplementation)`):
+  `BESSEL_SERIES` (Noll's identity everywhere) or `DISK_PROLATES` (default: inside `r <= R`
+  the stretched prolate `k_max^2/(2 pi) i^|n| mu phi(r/R)`, Bessel-free, the series past
+  it; 2.5x faster on 256^2 pixels, agree to 1e-13). Tests: `tests/prolate/test_plan.py` (~1.4 s; every exact property over every
   strategy, analytic Gaussian, compact projection, energies, rotation, brute-force oracle fixture).
 
 ## Architecture: the disk cache (`src/pypft/cache.py`)
@@ -1156,7 +1165,19 @@ working implementation is the developer's call to make, not an automatic consequ
 ## Local, gitignored data
 
 `.local_files/` (gitignored) holds local scratch/reference material for development, not part of the
-package or test suite:
+package or test suite.
+
+**Long local documents are split, one file per section, behind an index** (to save tokens: read
+the index, then only the sections the task needs). A plan or working document that grows past
+about 20 KB keeps its name as a short index (preamble plus a linked list of sections with their
+subsection titles) and moves each `## N. Title` section to `<folder>/NN-<slug>.md`, so `§N`
+references keep working; examples: `plan/README.md` → `plan/sections/`, `ppft_slides/PLAN.md` →
+`ppft_slides/plan/`. `python .local_files/scripts/split_markdown.py SOURCE OUTDIR INDEX` does the
+split. Edit a section in its own file; add a section as a new file plus an index line, never by
+inlining it back into the index. The white paper (`prolate_pft/`, a Quarto book: `source/` ->
+`sections/`) follows the same idea with its own build. Reference papers under `sources/` stay whole.
+
+Contents:
 
 - `sources/` — reference papers on the DHT, the polar-coordinate DFT/PFT, and Bessel functions (Baddour
   2019's DHT book chapter and Mathematics Part I paper, Yao & Baddour's PeerJ CS Part II paper and its
