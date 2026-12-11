@@ -1127,7 +1127,7 @@ NUFFT series:
   9.2e-7; `NufftConvergenceWarning` recorded), error maps, the MD-CNN coils' DC-NUDFT image
   (root-sum-of-squares, round trip 0.102), and 64 golden-angle lines through `radial_lines_to_points`.
 
-- `cmp_01_both_methods.ipynb` — the Gaussian from 40x128 uniform samples: Bessel-zero 14x21 `R = 8`
+- `cmp_01_comparing_methods.ipynb` — the Gaussian from 40x128 uniform samples: Bessel-zero 14x21 `R = 8`
   interpolated (0.78) vs prolate (3e-14) at the Bessel-zero image points; a which-method table (with DC-NUDFT/LS-NUDFT columns from `nu_02`); dropped
   spoke prediction at every 2nd line (prolate 0.099 vs periodic cubic spline 0.037, ~23 s).
 

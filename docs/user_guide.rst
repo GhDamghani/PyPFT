@@ -450,7 +450,7 @@ fit is poorly conditioned and ``AngularTruncationWarning`` when the spokes resol
 harmonics than the prolates have. ``minimum_rings``, ``maximum_space_bandwidth`` and
 ``minimum_spokes`` say what an object radius and ``epsilon`` ask of the samples; on
 measured MR data, ``epsilon = 1e-3`` with ``R`` the object's radius. The ``pp_01`` to
-``pp_05`` tutorials walk through the method, and ``cmp_01_both_methods`` compares it with
+``pp_05`` tutorials walk through the method, and ``cmp_01_comparing_methods`` compares it with
 the Bessel-zero method.
 
 The disk cache
