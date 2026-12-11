@@ -32,7 +32,7 @@ def _symmetric(expression, weights):
 @claim(
     fast=True,
     equation="analysis-inverts-synthesis",
-    section="5.4",
+    section="12.1",
     statement="P Phi = I for a ring matrix of any size N x K and any weights",
 )
 def fit_inverts_synthesis():

@@ -89,7 +89,7 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
 - Run the symbolic proofs: `uv run --group proofs python proofs/run_proofs.py [--fast]`. `proofs/`
   (tracked, top level, not in the wheel) holds SymPy certificates of the prolate method's identities,
   importing nothing from `src/pypft`; `proofs/README.md` explains claims, the five proof styles and the
-  five controls (deliberately false claims that must fail). The `proofs` dependency group (`sympy`,
+  six controls (deliberately false claims that must fail). The `proofs` dependency group (`sympy`,
   `mpmath`) is not in a plain `uv sync`; `tests/test_proofs.py` runs the claims tagged `fast` and is
   skipped without SymPy. CI never installs the group, so the proofs run only locally, by hand: they certify fixed paper identities and do not change with the code. Equation numbers come from an
   optional `proofs/equations.json` the paper build writes. `proofs/` is black/isort
