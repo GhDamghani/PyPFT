@@ -92,7 +92,7 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
   six controls (deliberately false claims that must fail). The `proofs` dependency group (`sympy`,
   `mpmath`) is not in a plain `uv sync`; `tests/test_proofs.py` runs the claims tagged `fast` and is
   skipped without SymPy. CI never installs the group, so the proofs run only locally, by hand: they certify fixed paper identities and do not change with the code. Equation numbers come from an
-  optional `proofs/equations.json` the paper build writes. `proofs/` is black/isort
+  optional, gitignored `proofs/equations.json` the paper build writes. `proofs/` is black/isort
   formatted but excluded from flake8 and pyright (SymPy's stubs do not type its operators).
 - Regenerate the package's Mermaid class diagram: `uv run python scripts/make_class_diagram.py
   [--output <path>]` — parses `src/pypft` with `ast` (nothing is imported, stdlib only), printing to
