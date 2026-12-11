@@ -11,6 +11,10 @@ A plan satisfies ``PolarFourierPlan`` structurally: no method inherits from anot
 so adding a method touches no other. Arrays follow ``pypft.axes``: the two sample axes
 ``(radial, angular)``, then an optional batch axis. A cylindrical or spherical system
 gets its own Protocol by the same pattern rather than generalizing this one.
+
+A method that reconstructs onto ordinary pixels rather than polar samples uses a
+``PixelGrid`` as its image layout; its image arrays are ``(rows, cols)``, then the
+optional batch axis.
 """
 
 from dataclasses import dataclass
@@ -122,6 +126,68 @@ class UniformPolarGrid:
         return _angular_harmonics(self.n_angular) * (2.0 * np.pi / self.n_angular)
 
 
+@dataclass(frozen=True)
+class PixelGrid:
+    """A Cartesian pixel grid centered on the origin, in the image convention.
+
+    Pixel ``(row, col)`` sits at ``x = (col - width / 2) * pixel_size`` and
+    ``y = (row - height / 2) * pixel_size``, the center ``pypft.geometry`` uses, so
+    for an even size the origin falls on a pixel. Rows grow downward on screen, and
+    ``angles`` follow ``pypft.geometry``'s convention, ``atan2(y, x)`` on image
+    coordinates. Arrays on this grid are ``(rows, cols[, batch])``.
+
+    :param height: The number of pixel rows.
+    :type height: int
+    :param width: The number of pixel columns.
+    :type width: int
+    :param pixel_size: The side of one pixel, in the image's length unit.
+    :type pixel_size: float
+    :raises TypeError: If any field has the wrong type.
+    :raises ValueError: If any field is not strictly positive.
+
+    """
+
+    height: int
+    width: int
+    pixel_size: float
+
+    def __post_init__(self) -> None:
+        """Validate every field once, right after construction."""
+        IntValidator.type_is_int(value=self.height)
+        IntValidator.value_is_positive(value=self.height)
+        IntValidator.type_is_int(value=self.width)
+        IntValidator.value_is_positive(value=self.width)
+        FloatValidator.type_is_float(value=self.pixel_size)
+        FloatValidator.value_is_positive(value=self.pixel_size)
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        """The shape of a single image on this grid, ``(height, width)``."""
+        return (self.height, self.width)
+
+    @property
+    def x(self) -> np.ndarray:
+        """The ``x`` coordinate of every pixel, ``(height, width)``."""
+        column = (np.arange(self.width) - self.width / 2.0) * self.pixel_size
+        return np.broadcast_to(column[np.newaxis, :], self.shape).copy()
+
+    @property
+    def y(self) -> np.ndarray:
+        """The ``y`` coordinate of every pixel, ``(height, width)``, growing by row."""
+        row = (np.arange(self.height) - self.height / 2.0) * self.pixel_size
+        return np.broadcast_to(row[:, np.newaxis], self.shape).copy()
+
+    @property
+    def radii(self) -> np.ndarray:
+        """The distance of every pixel from the origin, ``(height, width)``."""
+        return np.hypot(self.x, self.y)
+
+    @property
+    def angles(self) -> np.ndarray:
+        """The angle of every pixel, ``(height, width)``, in ``[-pi, pi]``."""
+        return np.arctan2(self.y, self.x)
+
+
 # ======================================================================================
 # The plan every method provides
 # ======================================================================================
@@ -134,11 +200,12 @@ class PolarFourierPlan(Protocol):
     A plan is immutable and built from its parameters only, so it can key a cache.
     ``kspace_from_image`` is the forward transform, ``image_from_kspace`` the inverse;
     both take a single sample ``(radial, angular)`` or a batch ``(radial, angular,
-    batch)`` on the matching layout.
+    batch)`` on the matching layout; on a ``PixelGrid`` image layout the image side
+    is ``(rows, cols[, batch])`` instead.
     """
 
     @property
-    def image_layout(self) -> PolarSampleLayout:
+    def image_layout(self) -> PolarSampleLayout | PixelGrid:
         """Where the image-side samples sit."""
         ...
 

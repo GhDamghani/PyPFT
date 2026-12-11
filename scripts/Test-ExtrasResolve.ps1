@@ -5,8 +5,12 @@
 # whose library ships no wheel for one of those combinations, or whose floors
 # contradict the runtime dependencies, fails here rather than at a user's install.
 # Needs network access to PyPI.
+#
+# macOS is checked at 14 (Sonoma), the oldest release Apple still updates; uv's
+# default for aarch64-apple-darwin is 13, for which finufft ships no wheel.
 
 $ErrorActionPreference = "Stop"
+$env:MACOSX_DEPLOYMENT_TARGET = "14.0"
 
 $Platforms = @(
     "x86_64-manylinux_2_28",

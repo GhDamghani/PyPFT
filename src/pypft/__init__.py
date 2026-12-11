@@ -33,7 +33,13 @@ from .dht import (
     sample_points,
 )
 from .geometry import cartesian_to_polar, polar_to_cartesian
-from .methods import PolarFourierPlan, PolarPoints, PolarSampleLayout, UniformPolarGrid
+from .methods import (
+    PixelGrid,
+    PolarFourierPlan,
+    PolarPoints,
+    PolarSampleLayout,
+    UniformPolarGrid,
+)
 from .viz import plot_polar, render_cartesian
 
 __all__ = [
@@ -45,6 +51,7 @@ __all__ = [
     "DHTImplementation",
     "LimitKind",
     "PFTTrace",
+    "PixelGrid",
     "PolarAxis",
     "PolarDomain",
     "PolarFourierPlan",

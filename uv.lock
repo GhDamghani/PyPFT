@@ -17,6 +17,7 @@ resolution-markers = [
 [manifest]
 constraints = [
     { name = "array-api-compat", specifier = "==1.9" },
+    { name = "finufft", specifier = "==2.4.0" },
     { name = "matplotlib", marker = "python_full_version < '3.13'", specifier = "==3.8.1" },
     { name = "matplotlib", marker = "python_full_version == '3.13.*'", specifier = "==3.9.2" },
     { name = "matplotlib", marker = "python_full_version == '3.14.*'", specifier = "==3.10.5" },
@@ -961,6 +962,28 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/4f/b8/9ba8f569df649beb7058db5eb392a5f779bdbc3b82cf3942f0be439fb99e/filelock-4.0.3.tar.gz", hash = "sha256:87296d60478e14204fd9406e79831400fef76693bae2895deec236c98e87a8aa", size = 244309, upload-time = "2026-09-23T23:40:22.569Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7a/6d/db8b86e168fef0cf904737e275bccb683558088ef971e92d3b41ce980699/filelock-4.0.3-py3-none-any.whl", hash = "sha256:30cd166e2aee2c7534ce2c33c6367c4cd051b8368e20e2c4eb0c34f699bacfab", size = 108444, upload-time = "2026-09-23T23:40:20.819Z" },
+]
+
+[[package]]
+name = "finufft"
+version = "2.4.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy", version = "1.26.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13'" },
+    { name = "numpy", version = "2.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.13.*'" },
+    { name = "numpy", version = "2.3.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.14.*'" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.15'" },
+    { name = "packaging" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/55/b9/405d6523674cbe6d8a520739f48537674bbe418a6930107311b93ba7359f/finufft-2.4.0.tar.gz", hash = "sha256:784c70905d903fc8707b4c1eaccbbc5e95d03cd192787a3c364ad3ae0a0558fb", size = 122726, upload-time = "2025-06-27T09:51:46.413Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/4f/d2/d1ca53a70ea9aeca4e3b3367691d8d89124d65bff24497be08605555a872/finufft-2.4.0-py3-none-macosx_13_0_x86_64.whl", hash = "sha256:cf39c333552b3f6f611bcfeaa7244638c0f9e7ddf923d64fe3b5b9631f7727f2", size = 3162331, upload-time = "2025-06-24T15:12:57.878Z" },
+    { url = "https://files.pythonhosted.org/packages/34/94/c530f1b03e517be08f702ad0cd4ae6a72116dc365616e2e9f8073f9b03ab/finufft-2.4.0-py3-none-macosx_14_0_arm64.whl", hash = "sha256:15ffd0068e9110ab9779759cbed819c4cdb4bcc4e9a20ae7f8454fedbdf9d013", size = 1440590, upload-time = "2025-06-24T15:13:00.64Z" },
+    { url = "https://files.pythonhosted.org/packages/b4/ca/8a3b9690cc0360730d1dc795daefc786f0002f8a7dd8c9b94ee82c01dcfb/finufft-2.4.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:ed58b6caafa3f57d7e575e185090d9645ce4bf6e7081c9d6956e981b5b54f165", size = 3495389, upload-time = "2025-06-24T15:13:04.161Z" },
+    { url = "https://files.pythonhosted.org/packages/de/17/9833753bd53ee905bab3e355c56fc68e55b4b19dd2111df6b9eacff48b1b/finufft-2.4.0-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:809e47869cb284a603f270fedb3cc634eb87fa9416abeb06797394bca065b6cc", size = 3443183, upload-time = "2025-06-24T15:13:07.194Z" },
+    { url = "https://files.pythonhosted.org/packages/ef/53/6c72bd39e4073489db2f02606d012e9c9e1235f5a2aab326da4605abb27a/finufft-2.4.0-py3-none-musllinux_1_1_x86_64.whl", hash = "sha256:304c811f7fa8bf189cdc0531a69b2b1a0d3e2689681c328ee0b622c222bc53d7", size = 4033815, upload-time = "2025-06-24T15:13:09.561Z" },
+    { url = "https://files.pythonhosted.org/packages/07/f0/9754e89aebe201581b06d900f13196b3ea01eff3a106461146f773a998d5/finufft-2.4.0-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:59d71a05b7ac26f12aad684912d21a902eae6dcc4e2da0d3b7150534b65ab7d9", size = 4467019, upload-time = "2025-06-24T15:13:12.206Z" },
+    { url = "https://files.pythonhosted.org/packages/53/38/e0006d8a867bca7280859ba09f6325b1d8e2a3072732051b2b256532dcd1/finufft-2.4.0-py3-none-win_amd64.whl", hash = "sha256:d67c755460e411f693326f3578a4373aa6ecddeb36517881f44ff26aa991797e", size = 5360092, upload-time = "2025-06-24T15:13:15.035Z" },
 ]
 
 [[package]]
@@ -3226,6 +3249,9 @@ cuda13 = [
 gpu = [
     { name = "array-api-compat" },
 ]
+nufft = [
+    { name = "finufft" },
+]
 rocm = [
     { name = "array-api-compat" },
     { name = "cupy-rocm-7-0", marker = "python_full_version >= '3.13' and sys_platform == 'linux'" },
@@ -3240,6 +3266,7 @@ dev = [
     { name = "array-api-compat" },
     { name = "array-api-strict" },
     { name = "black" },
+    { name = "finufft" },
     { name = "flake8-docstrings" },
     { name = "flake8-pyproject" },
     { name = "flake8-rst-docstrings" },
@@ -3280,6 +3307,7 @@ requires-dist = [
     { name = "cupy-cuda13x", marker = "python_full_version >= '3.14' and sys_platform != 'darwin' and extra == 'cuda13'", specifier = ">=14.0.0" },
     { name = "cupy-cuda13x", marker = "python_full_version < '3.14' and sys_platform != 'darwin' and extra == 'cuda13'", specifier = ">=13.6.0" },
     { name = "cupy-rocm-7-0", marker = "python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'rocm'", specifier = ">=14.0.0" },
+    { name = "finufft", marker = "extra == 'nufft'", specifier = ">=2.4.0" },
     { name = "matplotlib", marker = "python_full_version < '3.13'", specifier = ">=3.8.1" },
     { name = "matplotlib", marker = "python_full_version == '3.13.*'", specifier = ">=3.9.2" },
     { name = "matplotlib", marker = "python_full_version >= '3.14'", specifier = ">=3.10.5" },
@@ -3301,13 +3329,14 @@ requires-dist = [
     { name = "torch", marker = "python_full_version < '3.13' and extra == 'torch'", specifier = ">=2.2.0" },
     { name = "torch", marker = "python_full_version >= '3.14' and extra == 'torch'", specifier = ">=2.9.0" },
 ]
-provides-extras = ["gpu", "cuda12", "cuda13", "rocm", "torch"]
+provides-extras = ["gpu", "cuda12", "cuda13", "rocm", "torch", "nufft"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "array-api-compat", specifier = ">=1.9" },
     { name = "array-api-strict", specifier = ">=2.0" },
     { name = "black", specifier = ">=26.5.1" },
+    { name = "finufft", specifier = ">=2.4.0" },
     { name = "flake8-docstrings", specifier = ">=1.7.0" },
     { name = "flake8-pyproject", specifier = ">=1.2.3" },
     { name = "flake8-rst-docstrings", specifier = ">=0.4.0" },

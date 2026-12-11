@@ -50,7 +50,7 @@ metadata). matplotlib's 3.12 floor is `3.8.1`, not the first-cp312-wheel `3.7.3`
 inline type hints. `pytest`'s `filterwarnings` also ignores pyparsing-3.3's camelCase deprecation warning,
 which every matplotlib before 3.11 triggers internally. Code must stay 3.12-compatible (no PEP 649
 unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases locally:
-`uv pip install --no-config --upgrade matplotlib numba llvmlite numpy opencv-python-headless scipy`, then
+`uv pip install --no-config --upgrade finufft matplotlib numba llvmlite numpy opencv-python-headless scipy`, then
 `./scripts/Invoke-QualityGate.ps1 -NoSync`.
 
 - Set up a fresh clone in one step: `./scripts/Install-DevEnvironment.ps1 [-SkipSamples]` (`uv sync`,
@@ -248,7 +248,7 @@ push to `main` or `develop`. Implementation details:
 `src/pypft/__init__.py` re-exports the public surface, listed in `__all__` (which keeps `flake8`'s
 `F401` satisfied for a pure re-export module): the axis vocabulary, the DHT API, the geometry
 functions, `pypft.methods` (`PolarFourierPlan`, `PolarSampleLayout`, `PolarPoints`,
-`UniformPolarGrid`), the generic viz (`plot_polar`, `render_cartesian`), and the
+`UniformPolarGrid`, `PixelGrid`), the generic viz (`plot_polar`, `render_cartesian`), and the
 Bessel-zero method's everyday names (`BesselZeroGrid`, `BesselZeroPlan`, `LimitKind`, the samplers
 and resamplers, the domain signals, `plot_signal`, `render_signal`, `PFTTrace`,
 `trace_kspace_from_image`/`trace_image_from_kspace`), and the disk cache's `cache_directory`/
@@ -266,7 +266,11 @@ package per method (`bessel_zero/`; `prolate/` next). Each method is a frozen, h
 built from its parameters that satisfies `pypft.methods.PolarFourierPlan` **structurally** (no
 inheritance): `image_layout`/`kspace_layout` (`PolarSampleLayout`: `radii` `(radial, angular)`,
 `angles` `(angular,)`) and `kspace_from_image`/`image_from_kspace(values, *, batch_axis)` --
-forward is image to k-space. Method extras stay on the method (`BesselZeroGrid.check_adequacy()`,
+forward is image to k-space. A method that reconstructs onto pixels uses a
+`PixelGrid(height, width, pixel_size)` as its `image_layout` (arrays `(rows, cols[, batch])`;
+pixel `(row, col)` at `((col - width/2), (row - height/2)) * pixel_size`, `cartesian_to_polar`'s
+center; per-pixel `x`/`y`/`radii`/`angles`). The `nufft` extra installs `finufft>=2.4.0` (py3-none
+wheels, one floor for every CPython; 2.3.x imports `packaging` undeclared). Method extras stay on the method (`BesselZeroGrid.check_adequacy()`,
 the domain chain). Names keep `Polar`: a cylindrical/spherical system gets its own Protocol rather
 than a dimension-neutral rename. `bessel_zero/` holds `grid.py` (`BesselZeroGrid`, its
 `space_layout`/`frequency_layout`, `check_adequacy`/`check_nyquist_adequacy` methods),
@@ -361,7 +365,7 @@ the native device or, for CuPy's unhashable one, its type and `repr`), `type_is_
 floors (table in `pyproject.toml`; `rocm` only on 3.13+, its wheels need numpy 2), and
 `scripts/Test-ExtrasResolve.ps1` (run by `ci.yml` after the gate and by `publish.yml` before
 the build, ~5 s, `--no-config`) resolves every extra on every supported CPython for Linux,
-Windows and macOS; without it a non-NumPy array raises
+Windows and macOS 14 (`MACOSX_DEPLOYMENT_TARGET`; finufft has no macOS 13 arm64 wheel); without it a non-NumPy array raises
 `BackendUnavailableError(ImportError)` naming the extra. Rule inside an apply function:
 `xp.` only, never `np.`, on the input or result. So far only `scaled_hankel`'s
 `STACKED_KERNEL` is written this way (`ARRAY_API_PFT_IMPLEMENTATIONS`): its stack is
