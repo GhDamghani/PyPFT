@@ -354,6 +354,12 @@ APPLY_IMPLEMENTATIONS: dict[ApplyImplementation, type[BaseApply]] = {
     ApplyImplementation.NUMBA: NumbaApply,
 }
 
+#: The strategies that also apply a plan to an array of any array-API library
+#: (``pypft.backend``), on that array's own device.
+ARRAY_API_APPLY_IMPLEMENTATIONS: frozenset[ApplyImplementation] = frozenset(
+    {ApplyImplementation.STACKED}
+)
+
 DEFAULT_APPLY_IMPLEMENTATION = ApplyImplementation.STACKED
 """Picked by ``benchmarks/run_prolate_benchmarks.py``: k-space to image on the
 white paper's Gaussian plan (40 rings x 128 spokes, ``c = 70.2``, ``D = 2076``)

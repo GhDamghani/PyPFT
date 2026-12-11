@@ -35,13 +35,14 @@ Harmonic ``n`` keeps ``K_n`` prolates; ``D = sum_n K_n`` is the model's dimensio
 import warnings
 from dataclasses import dataclass, field
 from enum import Enum, auto
-from functools import partial
+from functools import lru_cache, partial
 from typing import Any, NamedTuple
 
 import numpy as np
 from scipy.linalg import svd
 from scipy.special import jv
 
+from pypft import backend
 from pypft.acquisition import RadialKSpace
 from pypft.axes import (
     DEFAULT_BATCH_AXIS,
@@ -62,6 +63,7 @@ from pypft.utils.validators import (
 
 from ._apply import (
     APPLY_IMPLEMENTATIONS,
+    ARRAY_API_APPLY_IMPLEMENTATIONS,
     DEFAULT_APPLY_IMPLEMENTATION,
     ApplyImplementation,
     Operators,
@@ -110,6 +112,9 @@ PLAN_DISK_CACHE_NAMESPACE = "prolate_plan"
 #: 77 ms vs 35 ms at ``c = 40``, 686 coefficients; 2.7 s vs 1.0 s at ``c = 500``,
 #: 46 861), so below this the time saved is not worth a file.
 PLAN_DISK_CACHE_MINIMUM_DIMENSION = 1000
+#: Plans whose matrices are kept on a non-NumPy device at once (per side, library
+#: and device).
+DEVICE_OPERANDS_CACHE_MAXSIZE = 8
 #: Names of the arrays a cached plan stores; the per-order ones end in the order.
 _ZERNIKE = "zernike_"
 _MU = "mu_"
@@ -899,20 +904,52 @@ class ProlatePlan:
     def _layout(self, side: Side) -> UniformPolarGrid:
         return self.kspace_layout if side is Side.KSPACE else self.image_layout
 
-    def _columns(
-        self, values: np.ndarray, side: Side, batch_axis: int
-    ) -> tuple[np.ndarray, bool]:
-        """Validate samples; return ``(samples, H, batch)`` columns, batch flag."""
-        _validate_batch_axis(values=values, batch_axis=batch_axis)
+    def _validate_samples(self, values: Any, side: Side, batch_axis: int) -> bool:
+        """Validate samples of any array library; return whether it is a batch."""
+        backend.type_is_array(value=values)
+        if not backend.is_numpy_array(value=values):
+            if self.implementation not in ARRAY_API_APPLY_IMPLEMENTATIONS:
+                raise TypeError(
+                    f"{self.implementation.name} accepts a numpy.ndarray only, got "
+                    f"{type(values).__name__}; "
+                    + ", ".join(m.name for m in ARRAY_API_APPLY_IMPLEMENTATIONS)
+                    + " accepts any array-API array"
+                )
+        # The rank and batch-axis rules depend on the shape alone.
+        shape = tuple(int(size) for size in values.shape)
+        _validate_batch_axis(
+            values=np.broadcast_to(np.empty(()), shape), batch_axis=batch_axis
+        )
         layout = self._layout(side=side)
         expected = (layout.n_radial, layout.n_angular)
-        if values.shape[:POLAR_SAMPLE_NDIM] != expected:
+        if shape[:POLAR_SAMPLE_NDIM] != expected:
             raise ValueError(
                 f"values must have sample shape {expected}, got "
-                f"{values.shape[:POLAR_SAMPLE_NDIM]}"
+                f"{shape[:POLAR_SAMPLE_NDIM]}"
             )
-        NumpyValidator.value_is_finite(value=values)
-        batched = values.ndim > POLAR_SAMPLE_NDIM
+        xp = backend.array_namespace(value=values)
+        if not bool(xp.all(xp.isfinite(values))):
+            raise ValueError("value must be finite, got NaN or infinite element(s)")
+        return len(shape) > POLAR_SAMPLE_NDIM
+
+    def _columns(self, values: Any, side: Side, batch_axis: int) -> tuple[Any, bool]:
+        """Validate samples; return ``(samples, H, batch)`` columns, batch flag."""
+        batched = self._validate_samples(
+            values=values, side=side, batch_axis=batch_axis
+        )
+        layout = self._layout(side=side)
+        if not backend.is_numpy_array(value=values):
+            xp = backend.array_namespace(value=values)
+            stacked = xp.astype(values, xp.complex128)
+            if not batched:
+                stacked = xp.expand_dims(stacked, axis=POLAR_SAMPLE_NDIM)
+            analysis = _device_operands(
+                plan=self,
+                side=side,
+                namespace=xp,
+                device=backend.device(value=values),
+            ).analysis_phases
+            return xp.matmul(analysis, stacked), batched
         # Double precision throughout, whatever the input's precision.
         stacked = (values if batched else values[..., np.newaxis]).astype(np.complex128)
         spectrum = angular_dft(x=stacked, axis=PolarAxis.ANGULAR) / layout.n_angular
@@ -921,9 +958,19 @@ class ProlatePlan:
         )
         return spectrum[:, columns, :], batched
 
-    def _samples(self, columns: np.ndarray, side: Side, batched: bool) -> np.ndarray:
+    def _samples(self, columns: Any, side: Side, batched: bool) -> Any:
         """Place ``(samples, H, batch)`` columns on their bins, inverse DFT."""
         layout = self._layout(side=side)
+        if not backend.is_numpy_array(value=columns):
+            xp = backend.array_namespace(value=columns)
+            synthesis = _device_operands(
+                plan=self,
+                side=side,
+                namespace=xp,
+                device=backend.device(value=columns),
+            ).synthesis_phases
+            values = xp.matmul(synthesis, columns)
+            return values if batched else values[..., 0]
         bins = np.zeros(
             shape=(columns.shape[0], layout.n_angular, columns.shape[-1]),
             dtype=complex,
@@ -939,28 +986,48 @@ class ProlatePlan:
     def _apply(self) -> Any:
         return APPLY_IMPLEMENTATIONS[self.implementation]
 
-    def _fit(
-        self, values: np.ndarray, side: Side, batch_axis: int
-    ) -> "ProlateSpectrum":
+    def _fit(self, values: Any, side: Side, batch_axis: int) -> "ProlateSpectrum":
         columns, batched = self._columns(
             values=values, side=side, batch_axis=batch_axis
         )
-        coefficients = self._apply().fit(
-            operators=self._operators, side=side, columns=columns
-        )
+        if backend.is_numpy_array(value=columns):
+            coefficients = self._apply().fit(
+                operators=self._operators, side=side, columns=columns
+            )
+        else:
+            xp = backend.array_namespace(value=columns)
+            fits = _device_operands(
+                plan=self,
+                side=side,
+                namespace=xp,
+                device=backend.device(value=columns),
+            ).fits
+            coefficients = xp.matmul(fits, xp.permute_dims(columns, (1, 0, 2)))
         return ProlateSpectrum(
             plan=self, coefficients=coefficients if batched else coefficients[..., 0]
         )
 
-    def _synthesize(self, spectrum: "ProlateSpectrum", side: Side) -> np.ndarray:
+    def _synthesize(self, spectrum: "ProlateSpectrum", side: Side) -> Any:
         _validate_spectrum(spectrum=spectrum, plan=self)
-        batched = spectrum.coefficients.ndim > POLAR_SAMPLE_NDIM
+        batched = len(spectrum.coefficients.shape) > POLAR_SAMPLE_NDIM
         coefficients = (
             spectrum.coefficients if batched else spectrum.coefficients[..., None]
         )
-        columns = self._apply().synthesize(
-            operators=self._operators, side=side, coefficients=coefficients
-        )
+        if backend.is_numpy_array(value=coefficients):
+            columns = self._apply().synthesize(
+                operators=self._operators, side=side, coefficients=coefficients
+            )
+        else:
+            xp = backend.array_namespace(value=coefficients)
+            matrices = _device_operands(
+                plan=self,
+                side=side,
+                namespace=xp,
+                device=backend.device(value=coefficients),
+            ).matrices
+            columns = xp.permute_dims(
+                xp.matmul(matrices, xp.astype(coefficients, xp.complex128)), (1, 0, 2)
+            )
         return self._samples(columns=columns, side=side, batched=batched)
 
     # ----------------------------------------------------------------------------------
@@ -1251,6 +1318,51 @@ class ProlatePlan:
         return out * (self.k_max**2 / (2.0 * np.pi))
 
 
+class _DeviceOperands(NamedTuple):
+    """One side of a plan's matrices, copied to an array library and device.
+
+    ``analysis_phases`` ``(H, N2)`` and ``synthesis_phases`` ``(N2, H)`` are the
+    angular DFT onto the plan's harmonics and its inverse, as matrices; ``fits``
+    and ``matrices`` the zero-padded stacks of ``Operators``.
+    """
+
+    analysis_phases: Any
+    synthesis_phases: Any
+    fits: Any
+    matrices: Any
+
+
+@lru_cache(maxsize=DEVICE_OPERANDS_CACHE_MAXSIZE)
+def _device_operands(
+    plan: ProlatePlan, side: Side, namespace: Any, device: backend.Device
+) -> _DeviceOperands:
+    """Copy one side of ``plan``'s matrices into ``namespace`` on ``device``.
+
+    The angular DFT of a non-NumPy array is a product with a phase matrix, exact
+    for the plan's centered angles and written against the array API alone.
+    """
+    layout = plan._layout(side=side)
+    phases = np.exp(1j * np.outer(plan.harmonics, layout.angles))
+    operators = plan._operators
+    stacked = (
+        (operators.stacked_ring_fits, operators.stacked_ring_matrices)
+        if side is Side.KSPACE
+        else (operators.stacked_image_fits, operators.stacked_image_matrices)
+    )
+    arrays = (np.conj(phases) / layout.n_angular, phases.T) + stacked
+    return _DeviceOperands(
+        *(
+            backend.from_numpy(
+                np.ascontiguousarray(array),
+                namespace=namespace,
+                device=device,
+                dtype=namespace.complex128,
+            )
+            for array in arrays
+        )
+    )
+
+
 # ======================================================================================
 # The coefficients
 # ======================================================================================
@@ -1282,17 +1394,20 @@ class ProlateSpectrum:
             raise TypeError(
                 f"plan must be {ProlatePlan.__name__}, got {type(self.plan).__name__}"
             )
-        NumpyValidator.type_is_ndarray(value=self.coefficients)
+        backend.type_is_array(value=self.coefficients)
+        shape = tuple(int(size) for size in self.coefficients.shape)
         NumpyValidator.value_has_ndim_in(
-            value=self.coefficients, ndims=(POLAR_SAMPLE_NDIM, POLAR_SAMPLE_NDIM + 1)
+            value=np.broadcast_to(np.empty(()), shape),
+            ndims=(POLAR_SAMPLE_NDIM, POLAR_SAMPLE_NDIM + 1),
         )
         expected = (self.plan.harmonics.size, int(np.max(self.plan.sizes)))
-        if self.coefficients.shape[:POLAR_SAMPLE_NDIM] != expected:
+        if shape[:POLAR_SAMPLE_NDIM] != expected:
             raise ValueError(
-                f"coefficients must have shape {expected}[+ (batch,)], got "
-                f"{self.coefficients.shape}"
+                f"coefficients must have shape {expected}[+ (batch,)], got {shape}"
             )
-        NumpyValidator.value_is_finite(value=self.coefficients)
+        xp = backend.array_namespace(value=self.coefficients)
+        if not bool(xp.all(xp.isfinite(self.coefficients))):
+            raise ValueError("value must be finite, got NaN or infinite element(s)")
 
     @classmethod
     def from_flat(cls, plan: ProlatePlan, values: np.ndarray) -> "ProlateSpectrum":
