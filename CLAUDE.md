@@ -1156,7 +1156,19 @@ working implementation is the developer's call to make, not an automatic consequ
 ## Local, gitignored data
 
 `.local_files/` (gitignored) holds local scratch/reference material for development, not part of the
-package or test suite:
+package or test suite.
+
+**Long local documents are split, one file per section, behind an index** (to save tokens: read
+the index, then only the sections the task needs). A plan or working document that grows past
+about 20 KB keeps its name as a short index (preamble plus a linked list of sections with their
+subsection titles) and moves each `## N. Title` section to `<folder>/NN-<slug>.md`, so `§N`
+references keep working; examples: `plan/README.md` → `plan/sections/`, `ppft_slides/PLAN.md` →
+`ppft_slides/plan/`. `python .local_files/scripts/split_markdown.py SOURCE OUTDIR INDEX` does the
+split. Edit a section in its own file; add a section as a new file plus an index line, never by
+inlining it back into the index. The white paper (`prolate_pft/`, a Quarto book: `source/` ->
+`sections/`) follows the same idea with its own build. Reference papers under `sources/` stay whole.
+
+Contents:
 
 - `sources/` — reference papers on the DHT, the polar-coordinate DFT/PFT, and Bessel functions (Baddour
   2019's DHT book chapter and Mathematics Part I paper, Yao & Baddour's PeerJ CS Part II paper and its
