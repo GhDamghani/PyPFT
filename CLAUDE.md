@@ -250,7 +250,7 @@ push to `main` or `develop`. Implementation details:
 `src/pypft/__init__.py` re-exports the public surface, listed in `__all__` (which keeps `flake8`'s
 `F401` satisfied for a pure re-export module): the axis vocabulary, the DHT API, the geometry
 functions, `pypft.methods` (`PolarFourierPlan`, `PolarSampleLayout`, `PolarPoints`,
-`UniformPolarGrid`, `PixelGrid`), the generic viz (`plot_polar`, `render_cartesian`), and the
+`UniformPolarGrid`, `PixelGrid`), the three plans (`BesselZeroPlan`, `ProlatePlan`, `NufftPlan`; every other name of the prolate and NUFFT methods stays under `pypft.prolate`/`pypft.nufft`), the generic viz (`plot_polar`, `render_cartesian`), and the
 Bessel-zero method's everyday names (`BesselZeroGrid`, `BesselZeroPlan`, `LimitKind`, the samplers
 and resamplers, the domain signals, `plot_signal`, `render_signal`, `PFTTrace`,
 `trace_kspace_from_image`/`trace_image_from_kspace`), and the disk cache's `cache_directory`/

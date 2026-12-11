@@ -31,9 +31,9 @@ Method                 Radial step
 Bessel-zero            Baddour's discrete Hankel transform on an order-dependent Bessel-zero
                        grid (``BesselZeroPlan``); exactly invertible on that grid.
 Prolate                A fit of uniform polar k-space in the prolate functions of the disk
-                       (``pypft.prolate.ProlatePlan``); exact on the model's span.
+                       (``pypft.ProlatePlan``); exact on the model's span.
 NUFFT                  The non-uniform DFT between a pixel image and samples at any points
-                       (``pypft.nufft.NufftPlan``); density-compensated or least squares,
+                       (``pypft.NufftPlan``); density-compensated or least squares,
                        neither exact.
 =====================  ====================================================================
 
@@ -257,7 +257,7 @@ layout, so transpose a ``sample_cartesian`` result first:
 This is the **exact path**, and the default everywhere: square and exactly invertible for
 any array, with every discrete rule holding exactly, but as an approximation of the
 continuous transform it carries the spoke-to-harmonic identification error of "Which
-grid?" above. The prolate method (``pypft.prolate.ProlatePlan``) reads uniform polar
+grid?" above. The prolate method (``pypft.ProlatePlan``) reads uniform polar
 k-space on its own samples, without that identification.
 
 Typed domains and legal moves
@@ -373,7 +373,7 @@ a ``RadialKSpace`` with the frequency radius it covers (radians per pixel of the
 readout's own inverse DFT). Golden-angle and other non-uniform trajectories raise
 ``NonUniformAnglesError`` there; ``radial_lines_to_points`` splits them the same way
 but keeps every spoke at its own angle, returning a ``RadialPoints``: the samples with
-their ``PolarPoints``, the ``kspace_layout`` of a ``pypft.nufft.NufftPlan`` (pixel size
+their ``PolarPoints``, the ``kspace_layout`` of a ``pypft.NufftPlan`` (pixel size
 ``1.0``), the method that reads any trajectory. ``select_radial_points`` is the
 matching reader.
 
@@ -427,7 +427,7 @@ reconstruction.
 The prolate method
 ------------------
 
-``pypft.prolate.ProlatePlan`` reads uniform polar k-space, a ``pypft.methods.UniformPolarGrid``
+``pypft.ProlatePlan`` reads uniform polar k-space, a ``pypft.methods.UniformPolarGrid``
 of ``N1`` rings and ``N2`` spokes, as it is. It models each angular harmonic of the
 k-space as a sum of the prolate functions of the disk, Slepian's functions best
 concentrated inside an object of radius ``R``, and keeps those whose image amplitude
