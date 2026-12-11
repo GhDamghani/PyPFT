@@ -1014,10 +1014,10 @@ in a row. `docs/jupyter_execute/` is gitignored either way, so deleting it (alon
 
 `notebooks/` is tracked and executed in CI via `nbmake` (see the CI section above), in **series**
 (decision P2: flat files, series prefixes): a shared series `00`-`04` for what every method uses, then
-one series per method (`bz_01`... for the Bessel-zero method, `pp_01`... for the prolate method), then
-`cmp_01`, comparing the two. Each series assumes only the shared series and its own predecessors.
+one series per method (`bz_01`... for the Bessel-zero method, `pp_01`... for the prolate method, `nu_01`...
+for the NUFFT method), then `cmp_01`, comparing them. Each series assumes only the shared series and its own predecessors.
 `docs/tutorials.rst` has one captioned, globbed toctree per series (`_notebooks/0*`, `_notebooks/bz_*`,
-`_notebooks/pp_*`, `_notebooks/cmp_*`),
+`_notebooks/pp_*`, `_notebooks/nu_*`, `_notebooks/cmp_*`),
 so the prefix is the rendered order; `NOTEBOOK_PATHS` and the `docs/conf.py` copy hook stay
 non-recursive.
 
@@ -1118,8 +1118,17 @@ Prolate series (all on `ProlatePlan`; every number below is printed by the noteb
 - `pp_05_measured_kspace.ipynb` — the MD-CNN batch at `R = 160` px, `epsilon = 1e-3` (warning
   recorded, ~14 s), the image, closure 0.095 per ring, then every 4th/14th spoke (0.13/0.37 against all
   392, ~23 s).
+NUFFT series:
+
+- `nu_01_operator_and_density.ipynb` — the operator on a `PixelGrid` (the white paper's Gaussian, 120x120
+  pixels of 0.1, against the analytic k-space), `FINUFFT` vs `NAIVE` and the adjoint identity on 32x32,
+  the three `DensityCompensation` weights against the radius, `PixelNyquistWarning` recorded.
+- `nu_02_reconstruction.ipynb` — DC-NUDFT and LS-NUDFT with every density on the 40x128 Gaussian (1.1e-2,
+  9.2e-7; `NufftConvergenceWarning` recorded), error maps, the MD-CNN coils' DC-NUDFT image
+  (root-sum-of-squares, round trip 0.102), and 64 golden-angle lines through `radial_lines_to_points`.
+
 - `cmp_01_both_methods.ipynb` — the Gaussian from 40x128 uniform samples: Bessel-zero 14x21 `R = 8`
-  interpolated (0.78) vs prolate (3e-14) at the Bessel-zero image points; a which-method table; dropped
+  interpolated (0.78) vs prolate (3e-14) at the Bessel-zero image points; a which-method table (with DC-NUDFT/LS-NUDFT columns from `nu_02`); dropped
   spoke prediction at every 2nd line (prolate 0.099 vs periodic cubic spline 0.037, ~23 s).
 
 Internal plumbing (the DHT's N-D generalization, the DFT's strategies) gets no notebook of its own.
@@ -1129,8 +1138,8 @@ link to a missing notebook fails `sphinx-build -W`. See "Notebook citations and 
 the citation format — `bz_01_sampling_grid`/`bz_04_pft_and_ipft` cite Yao & Baddour Part II;
 `03_experimental_data` and `bz_06_measured_kspace` cite the MD-CNN dataset and its paper (both in
 `CITATION.cff`); `bz_02_discrete_hankel_transform` cites Baddour's DHT chapter; `bz_05_pft_properties`
-cites the Part I paper; `pp_01` cites Slepian's generalized prolates, `pp_02` Noll; `pp_05` and `cmp_01`
-cite the MD-CNN dataset and paper; `00`/`01`/`02`/`04`/`bz_03`/`pp_03`/`pp_04` cite nothing.
+cites the Part I paper; `pp_01` cites Slepian's generalized prolates, `pp_02` Noll; `pp_05`, `nu_02` and `cmp_01`
+cite the MD-CNN dataset and paper; `00`/`01`/`02`/`04`/`bz_03`/`pp_03`/`pp_04`/`nu_01` cite nothing.
 
 **Notebook style lints** (`CONTRIBUTING.md`, "Notebook style"): `tests/test_notebook_style.py` (no
 hard-wrapped Markdown — two consecutive prose lines, or a list item followed by a prose line, fail; no

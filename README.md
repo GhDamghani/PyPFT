@@ -21,12 +21,13 @@ Radial MRI, polar imaging and anything with circular symmetry produce data on sp
 
 ## Which method
 
-| Method                                    | Input it expects                                       | Invertible                     | Against the continuous transform                                   | Typical use                                                         |
-| ----------------------------------------- | ------------------------------------------------------ | ------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| **Bessel-zero** (`pypft.BesselZeroPlan`)  | Samples on its own order-dependent Bessel-zero grid    | Exactly, on its grid           | Reproduces Yao & Baddour's published errors (−63.8 dB at 383 × 15) | The discrete transform and its operational rules; on-grid synthesis |
-| **Prolate** (`pypft.prolate.ProlatePlan`) | Uniform polar samples, such as measured radial k-space | Exactly on the data's own span | 4.5e-14 on 40 × 128 Gaussian k-space (the Bessel-zero grid: 0.78)  | Reconstructing measured radial k-space                              |
+| Method                                    | Input it expects                                         | Invertible                                            | Against the continuous transform                                   | Typical use                                                         |
+| ----------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| **Bessel-zero** (`pypft.BesselZeroPlan`)  | Samples on its own order-dependent Bessel-zero grid      | Exactly, on its grid                                  | Reproduces Yao & Baddour's published errors (−63.8 dB at 383 × 15) | The discrete transform and its operational rules; on-grid synthesis |
+| **Prolate** (`pypft.prolate.ProlatePlan`) | Uniform polar samples, such as measured radial k-space   | Exactly on the data's own span                        | 4.5e-14 on 40 × 128 Gaussian k-space (the Bessel-zero grid: 0.78)  | Reconstructing measured radial k-space                              |
+| **NUFFT** (`pypft.nufft.NufftPlan`)       | k-space samples on any trajectory, golden angle included | No: a quadrature (DC-NUDFT) or a pixel fit (LS-NUDFT) | 1.1e-2 (DC-NUDFT) and 9.2e-7 (LS-NUDFT) on the same Gaussian       | Reconstructing a pixel image from any trajectory; no support prior  |
 
-The Bessel-zero method follows Baddour's discrete Hankel transform and Yao & Baddour's discrete polar Fourier transform. The prolate method expands k-space in the prolate functions of the disk, the functions best concentrated inside an object of radius $R$; it reconstructs the cardiac image above from the measured spokes as they are, with a round-trip closure of 0.095.
+The Bessel-zero method follows Baddour's discrete Hankel transform and Yao & Baddour's discrete polar Fourier transform. The prolate method expands k-space in the prolate functions of the disk, the functions best concentrated inside an object of radius $R$; it reconstructs the cardiac image above from the measured spokes as they are, with a round-trip closure of 0.095. The NUFFT method is the reference point both are measured against: the density-compensated and least-squares non-uniform DFTs behind gridding and iterative reconstruction, on a pixel grid, from samples anywhere (`pip install "pypft[nufft]"`).
 
 ## Why PyPFT
 
@@ -61,7 +62,7 @@ PyPFT is on [PyPI](https://pypi.org/project/PyPFT/) and supports CPython 3.12, 3
 
 ## GPU arrays
 
-Applying a plan is written against the [array API](https://data-apis.org/array-api/): the prolate method's default apply strategy (`STACKED`) and the Bessel-zero method's default radial step (`STACKED_KERNEL`) run on a CuPy or PyTorch array in that library, on that array's own device, and return an array of the same kind. Pick the extra for your hardware; each installs the array library too:
+Applying a plan is written against the [array API](https://data-apis.org/array-api/): the prolate method's default apply strategy (`STACKED`) and the Bessel-zero method's default radial step (`STACKED_KERNEL`) run on a CuPy or PyTorch array in that library, on that array's own device, and return an array of the same kind; so does the NUFFT method with `NufftImplementation.CUFINUFFT` (`cuda12` only, which also installs `cufinufft`). Pick the extra for your hardware; each installs the array library too:
 
 | extra    | array library   | installs on                                                              |
 | -------- | --------------- | ------------------------------------------------------------------------ |
@@ -118,6 +119,17 @@ plan = ProlatePlan(kspace_layout=layout, object_radius=9.0, epsilon=1e-6, n_max=
 f = plan.image_from_kspace(values=F)
 ```
 
+The NUFFT method, on the same samples, to a pixel image (needs the `nufft` extra):
+
+```python
+from pypft.methods import PixelGrid
+from pypft.nufft import NufftPlan
+
+# 120 by 120 pixels of 0.1 units, the density-compensated inverse
+plan = NufftPlan(kspace_layout=layout, image_grid=PixelGrid(height=120, width=120, pixel_size=0.1))
+f = plan.image_from_kspace(values=F)
+```
+
 For measured radial k-space, `ProlatePlan.from_kspace(kspace, object_radius=..., epsilon=1e-3)` builds the plan on a `pypft.acquisition.RadialKSpace`.
 
 ## What's inside
@@ -134,8 +146,10 @@ For measured radial k-space, `ProlatePlan.from_kspace(kspace, object_radius=...,
 | `pypft.BesselZeroPlan`                | The exact discrete PFT and its inverse, single samples or batches | `bz_04_pft_and_ipft`, `bz_05_pft_properties` |
 | `pypft.prolate`                       | The prolates and their Zernike radials                            | `pp_01_prolates_and_zernike_radials`         |
 | `pypft.prolate.ProlatePlan`           | The prolate method, from uniform polar k-space to an image        | `pp_02_prolate_plan` to `pp_05`, `cmp_01`    |
+| `pypft.nufft`                         | The NUFFT operator and density compensation                       | `nu_01_operator_and_density`                 |
+| `pypft.nufft.NufftPlan`               | Density-compensated and least-squares reconstruction, any points  | `nu_02_reconstruction`, `cmp_01`             |
 
-The tutorials live in [`notebooks/`](https://github.com/GhDamghani/PyPFT/tree/main/notebooks), starting at `00_installation_and_quickstart`: a shared series (`00`-`04`), then the Bessel-zero series (`bz_01`-`bz_06`), the prolate series (`pp_01`-`pp_05`) and a comparison (`cmp_01`), and in the [documentation](https://pypft.readthedocs.io) with the user guide and API reference.
+The tutorials live in [`notebooks/`](https://github.com/GhDamghani/PyPFT/tree/main/notebooks), starting at `00_installation_and_quickstart`: a shared series (`00`-`04`), then the Bessel-zero series (`bz_01`-`bz_06`), the prolate series (`pp_01`-`pp_05`), the NUFFT series (`nu_01`-`nu_02`) and a comparison (`cmp_01`), and in the [documentation](https://pypft.readthedocs.io) with the user guide and API reference.
 
 ## Contributing
 

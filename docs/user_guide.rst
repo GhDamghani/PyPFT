@@ -32,7 +32,32 @@ Bessel-zero            Baddour's discrete Hankel transform on an order-dependent
                        grid (``BesselZeroPlan``); exactly invertible on that grid.
 Prolate                A fit of uniform polar k-space in the prolate functions of the disk
                        (``pypft.prolate.ProlatePlan``); exact on the model's span.
+NUFFT                  The non-uniform DFT between a pixel image and samples at any points
+                       (``pypft.nufft.NufftPlan``); density-compensated or least squares,
+                       neither exact.
 =====================  ====================================================================
+
+The NUFFT method's ``image_layout`` is a ``pypft.PixelGrid`` rather than a polar layout:
+its image is ``(rows, cols[, batch])`` pixels. Its default implementation needs the
+``nufft`` extra (``pip install "pypft[nufft]"``).
+
+.. code-block:: python
+
+   from pypft.methods import PixelGrid, UniformPolarGrid
+   from pypft.nufft import NufftInverse, NufftPlan
+
+   layout = UniformPolarGrid(n_radial=40, n_angular=128, radius=8.0)
+   plan = NufftPlan(
+       kspace_layout=layout,
+       image_grid=PixelGrid(height=48, width=48, pixel_size=0.375),
+       inverse=NufftInverse.LEAST_SQUARES,
+   )
+
+``NufftInverse.DENSITY_COMPENSATED`` (the default) is ``A^H W y``, a quadrature of the
+inverse Fourier integral; ``LEAST_SQUARES`` runs conjugate gradients on the weighted
+normal equations, with ``regularization`` and ``max_iterations``. ``DensityCompensation``
+picks the weights ``W``: ``CELL_AREA`` (default), ``VORONOI`` or ``PIPE_MENON``.
+``PixelNyquistWarning`` flags samples past the pixels' Nyquist frequency.
 
 The tutorials follow the same split: a shared series for what every method uses, then
 one series per method.

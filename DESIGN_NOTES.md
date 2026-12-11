@@ -336,6 +336,38 @@ its published MD5 and cuts the excerpt, so neither the repository's history nor 
 measured binary data. Dataverse refuses `urllib`'s default `User-Agent` (HTTP 403), so downloads send
 their own.
 
+## NUFFT: units, signs and orientation
+
+`pypft.nufft` computes `A f (k_j) = h^2 sum_q f(x_q) exp(-i k_j . x_q)`: frequencies in
+radians per length unit (the prolate and Bessel-zero methods' unit), the forward sign
+negative, and `h^2` making the sum a quadrature of the continuous transform
+`int f(x) exp(-i k . x) dx`, so a pixel image and an analytic k-space compare without
+a scale factor. Pixel `(row, col)` sits at `((col - width/2), (row - height/2)) * h`
+with `y` down the rows, `cartesian_to_polar`'s center and orientation, and
+`kspace_points` takes a polar sample to `(r cos a, r sin a)` in the same frame, so a
+polar angle means the same thing on both sides. finufft works in its own units: its
+modes are integer pixel indices and its points angles in `[-pi, pi)`, so a frequency
+`k` enters as `k h` folded into that interval, an odd grid side's half-pixel offset
+becomes a per-point phase, and finufft's first dimension is the rows. `tolerance`
+therefore bounds the distance to the discrete sum, never to the continuous transform:
+the quadrature error of the pixels is the user's to control through `pixel_size`.
+
+## NUFFT: neither inverse is exact
+
+The density-compensated inverse `A^H W y` is a quadrature of the inverse Fourier
+integral over the samples' cells: on uniform polar data it converges as the square of
+the ring spacing (1.1e-2 at 40 rings on the white paper's Gaussian), and nothing makes
+`A^H W A` the identity on pixels. The least-squares inverse fits pixels to the samples;
+it is exact only for an image that lies on its pixel model, and its normal matrix
+`A^H W A` is very ill-conditioned with Nyquist-sized pixels. Early-stopped conjugate
+gradients act as a regularizer: from zero they reach 9.2e-7 on the Gaussian at the
+100-iteration cap, while an exact `lstsq` reaches 8.9e-4, because the exact solution
+also fits the components the samples barely constrain. The cap is therefore part of
+the method, reported by `NufftConvergenceWarning` rather than raised, and the last
+digits of the result depend on finufft's threading (hence a looser recompute tolerance
+for that fixture). Neither inverse has the prolate method's `A S = I` on a span, which
+is why the white paper uses them as references rather than as competitors on exactness.
+
 ## Domains: one state word per coordinate group
 
 A sample's coordinates fall into groups that the transform changes one at a time. A polar sample has two:

@@ -30,6 +30,13 @@ Executed and checked in CI by ``nbmake``; rendered here from the copy
 .. toctree::
    :maxdepth: 1
    :glob:
+   :caption: NUFFT method
+
+   _notebooks/nu_*
+
+.. toctree::
+   :maxdepth: 1
+   :glob:
    :caption: Comparing the methods
 
    _notebooks/cmp_*
