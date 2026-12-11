@@ -719,14 +719,16 @@ class ProlatePlan:
     def _validate_samples(self, values: Any, side: Side, batch_axis: int) -> bool:
         """Validate samples of any array library; return whether it is a batch."""
         backend.type_is_array(value=values)
-        if not backend.is_numpy_array(value=values):
-            if self.implementation not in ARRAY_API_APPLY_IMPLEMENTATIONS:
-                raise TypeError(
-                    f"{self.implementation.name} accepts a numpy.ndarray only, got "
-                    f"{type(values).__name__}; "
-                    + ", ".join(m.name for m in ARRAY_API_APPLY_IMPLEMENTATIONS)
-                    + " accepts any array-API array"
-                )
+        if (
+            not backend.is_numpy_array(value=values)
+            and self.implementation not in ARRAY_API_APPLY_IMPLEMENTATIONS
+        ):
+            raise TypeError(
+                f"{self.implementation.name} accepts a numpy.ndarray only, got "
+                f"{type(values).__name__}; "
+                + ", ".join(m.name for m in ARRAY_API_APPLY_IMPLEMENTATIONS)
+                + " accepts any array-API array"
+            )
         # The rank and batch-axis rules depend on the shape alone.
         shape = tuple(int(size) for size in values.shape)
         _validate_batch_axis(

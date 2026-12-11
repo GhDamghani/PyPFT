@@ -19,10 +19,11 @@ rank, so a layer with a different layout can apply the same step on whichever ax
 it names; the plan fixes PyPFT's own ``(radial, angular[, batch])`` layout.
 """
 
+from collections.abc import Callable
 from enum import Enum, auto
 from functools import lru_cache
 from types import ModuleType
-from typing import Any, Callable
+from typing import Any
 
 import numpy as np
 

@@ -37,14 +37,14 @@ from .methods import PolarFourierPlan, PolarPoints, PolarSampleLayout, UniformPo
 from .viz import plot_polar, render_cartesian
 
 __all__ = [
+    "DEFAULT_BATCH_AXIS",
+    "POLAR_SAMPLE_NDIM",
     "BaseSignal",
     "BesselZeroGrid",
     "BesselZeroPlan",
-    "DEFAULT_BATCH_AXIS",
     "DHTImplementation",
     "LimitKind",
     "PFTTrace",
-    "POLAR_SAMPLE_NDIM",
     "PolarAxis",
     "PolarDomain",
     "PolarFourierPlan",
