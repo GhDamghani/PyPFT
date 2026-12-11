@@ -311,7 +311,16 @@ serial, mostly one thin SVD per fit giving both the fit and its condition; the i
   yet reconstructs to 3.6e-14. A harmonic with more prolates than rings or image rings raises.
 - **Apply strategies** (`_apply.py`, `ApplyImplementation`): `NAIVE` (per-call weighted `lstsq`),
   `PRECOMPUTED`, `STACKED` (zero-padded stacks, one batched matmul; default, numbers in its
-  docstring). Tests: `tests/prolate/test_plan.py` (~1.4 s; every exact property over every
+  docstring), `NUMBA` (parallel loops skipping the padding; slower than `STACKED`, shipped
+  anyway). `STACKED` alone (`ARRAY_API_APPLY_IMPLEMENTATIONS`) also takes any array-API
+  array: the four maps and `image_from_kspace`/`kspace_from_image` run on its library and
+  device, the angular DFT as a phase-matrix product, the stacks copied per `(plan, side,
+  namespace, device)` by the `lru_cache`d `_device_operands`; `ProlateSpectrum` then holds
+  that library's array. `closure`, `evaluate_*`, `from_flat`/`flat` stay NumPy only.
+- **Image at any point** (`evaluate_image(..., implementation=ImageImplementation)`):
+  `BESSEL_SERIES` (Noll's identity everywhere) or `DISK_PROLATES` (default: inside `r <= R`
+  the stretched prolate `k_max^2/(2 pi) i^|n| mu phi(r/R)`, Bessel-free, the series past
+  it; 2.5x faster on 256^2 pixels, agree to 1e-13). Tests: `tests/prolate/test_plan.py` (~1.4 s; every exact property over every
   strategy, analytic Gaussian, compact projection, energies, rotation, brute-force oracle fixture).
 
 ## Architecture: the disk cache (`src/pypft/cache.py`)
