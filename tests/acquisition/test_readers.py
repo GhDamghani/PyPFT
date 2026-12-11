@@ -18,8 +18,10 @@ from pypft.acquisition import (
     RadialLineLayout,
     RadialLineLayoutError,
     load_stored_array,
+    radial_lines_to_points,
     radial_lines_to_polar,
     select_radial_kspace,
+    select_radial_points,
     selectable_axes,
 )
 
@@ -139,6 +141,23 @@ def test_none_keeps_an_axis_in_the_batch(
     )
     assert kspace.values.shape == (_READOUT // 2, 2 * _LINES, _COILS)
     np.testing.assert_array_equal(kspace.values, _expected(lines[0, 1]))
+
+
+def test_points_read_the_same_selection(
+    synthetic: tuple[np.ndarray, np.ndarray],
+) -> None:
+    stored, lines = synthetic
+    points = select_radial_points(
+        values=stored, layout=_LAYOUT, selection={"phase": 1, "coil": None}
+    )
+    expected = radial_lines_to_points(
+        lines=lines[0, 1],
+        angles=np.arange(_LINES) * (np.pi / _LINES),
+        center_index=_READOUT // 2,
+    )
+    np.testing.assert_array_equal(points.values, expected.values)
+    np.testing.assert_array_equal(points.layout.angles, expected.layout.angles)
+    np.testing.assert_array_equal(points.layout.radii, expected.layout.radii)
 
 
 def test_several_kept_axes_flatten_in_c_order(
