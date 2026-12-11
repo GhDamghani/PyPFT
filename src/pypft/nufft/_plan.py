@@ -14,15 +14,21 @@ plan offers the two standard ones:
   started from zero (the minimum-norm solution), the limit iterative NUFFT
   reconstruction converges to. With ``W`` scaled as above ``A^H W A`` is close to
   the identity for well-sampled k-space, so ``regularization`` is dimensionless.
+
+With ``NufftImplementation.CUFINUFFT`` both maps, the conjugate gradients
+included, run in the input's own library on its own device (a CuPy array or a
+PyTorch CUDA tensor); ``evaluate_image`` and the density weights stay NumPy.
 """
 
 import warnings
 from dataclasses import dataclass, field
 from enum import Enum, auto
+from typing import Any
 
 import numpy as np
 
 from pypft.axes import DEFAULT_BATCH_AXIS
+from pypft.backend import array_namespace, device, from_numpy
 from pypft.methods import PixelGrid, PolarSampleLayout
 from pypft.utils.validators import (
     EnumValidator,
@@ -188,35 +194,45 @@ class NufftPlan:
         kx, ky = kspace_points(layout=self.kspace_layout)
         return kx.ravel(), ky.ravel()
 
-    def _scaled_weights(self) -> np.ndarray:
-        """``W = w / (h^2 (2 pi)^2)``, one column."""
+    def _scaled_weights(self, like: Any) -> Any:
+        """``W = w / (h^2 (2 pi)^2)``, one column, in ``like``'s library and device."""
         scale = self.image_grid.pixel_size**2 * (2.0 * np.pi) ** 2
-        return self._weights.reshape(-1, 1) / scale
+        xp = array_namespace(value=like)
+        return from_numpy(
+            value=self._weights.reshape(-1, 1) / scale,
+            namespace=xp,
+            device=device(value=like),
+            dtype=xp.float64,
+        )
 
     # ----------------------------------------------------------------------------------
     # The transforms
     # ----------------------------------------------------------------------------------
 
     def kspace_from_image(
-        self, values: np.ndarray, *, batch_axis: int = DEFAULT_BATCH_AXIS
-    ) -> np.ndarray:
+        self, values: Any, *, batch_axis: int = DEFAULT_BATCH_AXIS
+    ) -> Any:
         """Compute ``A f``, the image's Fourier sum at the k-space samples.
 
-        :param values: The image, ``(height, width[, batch])``, real or complex.
-        :type values: np.ndarray
+        :param values: The image, ``(height, width[, batch])``, real or complex; a
+            CuPy or PyTorch CUDA array with ``CUFINUFFT``.
+        :type values: Any
         :param batch_axis: The batch axis, after the sample axes.
         :type batch_axis: int
-        :returns: The k-space samples, ``(n_radial, n_angular[, batch])``.
-        :rtype: np.ndarray
+        :returns: The k-space samples, ``(n_radial, n_angular[, batch])``, in
+            ``values``' library and on its device.
+        :rtype: Any
+        :raises TypeError: If ``values`` is not an array, or not a NumPy array for
+            ``NAIVE`` or ``FINUFFT``.
         :raises ValueError: If ``values`` has the wrong shape or is not finite.
 
         """
-        NumpyValidator.type_is_ndarray(value=values)
         columns, batched = _columns(
             values=values,
             shape=self.image_grid.shape,
             name="image",
             batch_axis=batch_axis,
+            strategy=self._strategy,
         )
         kx, ky = self._flat_points()
         samples = self._strategy.forward(
@@ -227,27 +243,31 @@ class NufftPlan:
         )
 
     def image_from_kspace(
-        self, values: np.ndarray, *, batch_axis: int = DEFAULT_BATCH_AXIS
-    ) -> np.ndarray:
+        self, values: Any, *, batch_axis: int = DEFAULT_BATCH_AXIS
+    ) -> Any:
         """Reconstruct the pixel image with the plan's ``inverse``.
 
-        :param values: The k-space samples, ``(n_radial, n_angular[, batch])``.
-        :type values: np.ndarray
+        :param values: The k-space samples, ``(n_radial, n_angular[, batch])``; a
+            CuPy or PyTorch CUDA array with ``CUFINUFFT``.
+        :type values: Any
         :param batch_axis: The batch axis, after the sample axes.
         :type batch_axis: int
-        :returns: The image, ``(height, width[, batch])``, complex.
-        :rtype: np.ndarray
+        :returns: The image, ``(height, width[, batch])``, complex, in ``values``'
+            library and on its device.
+        :rtype: Any
+        :raises TypeError: If ``values`` is not an array, or not a NumPy array for
+            ``NAIVE`` or ``FINUFFT``.
         :raises ValueError: If ``values`` has the wrong shape or is not finite.
         :warns NufftConvergenceWarning: If the least-squares inverse reaches
             ``max_iterations`` before ``cg_tolerance``.
 
         """
-        NumpyValidator.type_is_ndarray(value=values)
         columns, batched = _columns(
             values=values,
             shape=self.kspace_layout.radii.shape,
             name="values",
             batch_axis=batch_axis,
+            strategy=self._strategy,
         )
         image = self._density_compensated(columns=columns)
         if self.inverse is NufftInverse.LEAST_SQUARES:
@@ -277,6 +297,7 @@ class NufftPlan:
         :type batch_axis: int
         :returns: The image values, ``x.shape`` plus the batch axis if any.
         :rtype: np.ndarray
+        :raises TypeError: If any argument is not a NumPy array.
         :raises ValueError: If the plan's inverse is ``LEAST_SQUARES``, or an
             argument has an invalid value.
 
@@ -295,6 +316,7 @@ class NufftPlan:
             shape=self.kspace_layout.radii.shape,
             name="values",
             batch_axis=batch_axis,
+            strategy=self._strategy,
         )
         kx, ky = self._flat_points()
         weighted = columns * (self._weights.reshape(-1, 1) / (2.0 * np.pi) ** 2)
@@ -314,57 +336,68 @@ class NufftPlan:
     # The inverses, on ``(points, batch)`` columns
     # ----------------------------------------------------------------------------------
 
-    def _adjoint(self, columns: np.ndarray) -> np.ndarray:
+    def _adjoint(self, columns: Any) -> Any:
         """Apply ``A^H`` to k-space columns."""
         kx, ky = self._flat_points()
         return self._strategy.adjoint(
             values=columns, grid=self.image_grid, kx=kx, ky=ky, tolerance=self.tolerance
         )
 
-    def _forward(self, columns: np.ndarray) -> np.ndarray:
+    def _forward(self, columns: Any) -> Any:
         """Apply ``A`` to image columns."""
         kx, ky = self._flat_points()
         return self._strategy.forward(
             image=columns, grid=self.image_grid, kx=kx, ky=ky, tolerance=self.tolerance
         )
 
-    def _density_compensated(self, columns: np.ndarray) -> np.ndarray:
+    def _density_compensated(self, columns: Any) -> Any:
         """``A^H W y``."""
-        return self._adjoint(columns=self._scaled_weights() * columns)
+        return self._adjoint(columns=self._scaled_weights(like=columns) * columns)
 
-    def _least_squares(self, right: np.ndarray) -> np.ndarray:
+    def _least_squares(self, right: Any) -> Any:
         """Solve ``(A^H W A + regularization) f = A^H W y`` by conjugate gradients.
 
         Started from zero, so without regularization the iteration converges to the
         minimum-norm least-squares image; every column stops at its own residual.
         """
-        weights = self._scaled_weights()
+        xp = array_namespace(value=right)
+        weights = self._scaled_weights(like=right)
 
-        def normal(image: np.ndarray) -> np.ndarray:
+        def normal(image: Any) -> Any:
             kspace = self._forward(columns=image)
             return self._adjoint(columns=weights * kspace) + self.regularization * image
 
-        right_energy = np.sum(np.abs(right) ** 2, axis=0)
+        def column_energy(columns: Any) -> Any:
+            return xp.sum(xp.abs(columns) ** 2, axis=0)
+
+        def masked_ratio(numerator: Any, denominator: Any, active: Any) -> Any:
+            """``numerator / denominator`` on active columns, ``0`` elsewhere."""
+            safe = xp.where(active, denominator, xp.ones_like(denominator))
+            return xp.where(active, numerator / safe, xp.zeros_like(numerator))
+
+        right_energy = column_energy(columns=right)
         target = self.cg_tolerance**2 * right_energy
-        solution = np.zeros_like(right)
-        residual = right.copy()
-        direction = residual.copy()
-        energy = np.sum(np.abs(residual) ** 2, axis=0)
+        solution = xp.zeros_like(right)
+        residual = right
+        direction = right
+        energy = right_energy
         for _ in range(self.max_iterations):
             active = energy > target
-            if not np.any(active):
+            if not bool(xp.any(active)):
                 return solution
             image = normal(image=direction)
-            curvature = np.real(np.sum(np.conj(direction) * image, axis=0))
-            step = np.where(active, energy / np.where(active, curvature, 1.0), 0.0)
+            curvature = xp.real(xp.sum(xp.conj(direction) * image, axis=0))
+            step = masked_ratio(numerator=energy, denominator=curvature, active=active)
             solution = solution + step * direction
             residual = residual - step * image
-            new_energy = np.sum(np.abs(residual) ** 2, axis=0)
-            ratio = np.where(active, new_energy / np.where(active, energy, 1.0), 0.0)
-            direction = np.where(active, residual + ratio * direction, direction)
-            energy = np.where(active, new_energy, energy)
-        if np.any(energy > target):
-            reached = float(np.sqrt(np.max(energy / right_energy)))
+            new_energy = column_energy(columns=residual)
+            ratio = masked_ratio(
+                numerator=new_energy, denominator=energy, active=active
+            )
+            direction = xp.where(active, residual + ratio * direction, direction)
+            energy = xp.where(active, new_energy, energy)
+        if bool(xp.any(energy > target)):
+            reached = float(xp.sqrt(xp.max(energy / right_energy)))
             warnings.warn(
                 f"the least-squares inverse stopped after {self.max_iterations} "
                 f"iterations at relative residual {reached:.3g}",

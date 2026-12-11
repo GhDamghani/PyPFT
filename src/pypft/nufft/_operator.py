@@ -17,14 +17,27 @@ k-space samples ``(points, batch)``. The public functions in ``pypft.nufft`` do 
 reshaping and validation.
 """
 
+import functools
+from dataclasses import dataclass
 from types import ModuleType
+from typing import Any
 
 import numpy as np
 
+from pypft.backend import (
+    Device,
+    array_namespace,
+    device,
+    from_numpy,
+    is_numpy_array,
+)
 from pypft.methods import PixelGrid
 
 #: The optional extra that installs ``finufft``.
 NUFFT_EXTRA = "nufft"
+
+#: The optional extra that installs ``cufinufft`` with CuPy, for CUDA 12.
+CUFINUFFT_EXTRA = "cuda12"
 
 #: Exponential rows held in memory at once by the direct sums.
 NAIVE_CHUNK = 1024
@@ -52,8 +65,30 @@ def _finufft() -> ModuleType:
     return finufft
 
 
+def _cufinufft() -> ModuleType:
+    """Import ``cufinufft``, or explain how to install it.
+
+    :returns: The ``cufinufft`` module.
+    :rtype: ModuleType
+    :raises NufftUnavailableError: If ``cufinufft`` is not installed, or its library
+        cannot load (it needs the CUDA 12 runtime and cuFFT).
+
+    """
+    try:
+        import cufinufft
+    except ImportError as error:
+        raise NufftUnavailableError(
+            "this NUFFT implementation needs the optional cufinufft package and the "
+            f'CUDA 12 runtime: install it with pip install "pypft[{CUFINUFFT_EXTRA}]"'
+        ) from error
+    return cufinufft
+
+
 class BaseNufft:
     """The three operations every strategy computes, as class methods."""
+
+    #: Whether the strategy takes arrays of libraries other than NumPy.
+    takes_array_api: bool = False
 
     @classmethod
     def forward(
@@ -343,3 +378,296 @@ class FinufftNufft(BaseNufft):
             .reshape(batch, x.size)
         )
         return sums.T
+
+
+# ======================================================================================
+# CUFINUFFT: the Flatiron NUFFT library on a CUDA GPU
+# ======================================================================================
+
+
+def _cupy() -> ModuleType:
+    """Import CuPy, which carries a NumPy array to the GPU and back.
+
+    :returns: The ``cupy`` module.
+    :rtype: ModuleType
+    :raises NufftUnavailableError: If CuPy is not installed.
+
+    """
+    try:
+        import cupy
+    except ImportError as error:
+        raise NufftUnavailableError(
+            "CUFINUFFT on a NumPy array needs CuPy to reach the GPU: install it "
+            f'with pip install "pypft[{CUFINUFFT_EXTRA}]", or pass a CuPy or '
+            "PyTorch CUDA array"
+        ) from error
+    return cupy
+
+
+def _contiguous(value: Any) -> Any:
+    """Return a C-contiguous CuPy array or PyTorch tensor, copying only if needed."""
+    if hasattr(value, "contiguous"):  # PyTorch
+        return value.contiguous()
+    return _cupy().ascontiguousarray(value)
+
+
+#: The NUFFT type whose plan takes the dimension instead of the mode counts.
+TYPE_3 = 3
+
+#: ``cufinufft``'s spreading method for types 1 and 2: driven by the nonuniform
+#: points (``1``). A polar trajectory crowds its points near the k-space center,
+#: where the default shared-memory method (``2``) contends: type 1 from a
+#: 128-ring x 128-spoke trajectory onto 128 x 128 modes, batch 8, ``eps=1e-12``,
+#: takes 2.0 ms with ``1`` against ``2``'s 5.5 ms on an RTX 5060 Ti.
+CUFINUFFT_GPU_METHOD = 1
+
+#: ``cufinufft`` plans kept, each with its points on its device.
+CUFINUFFT_PLAN_CACHE_MAXSIZE = 32
+
+
+@dataclass(frozen=True)
+class _Points:
+    """Coordinate arrays as a hashable cache key: their ``float64`` bytes."""
+
+    data: bytes
+    count: int
+
+    @classmethod
+    def of(cls, *coordinates: np.ndarray) -> "_Points":
+        """Stack and freeze equally sized coordinate arrays."""
+        stacked = np.stack([np.asarray(c, dtype=np.float64) for c in coordinates])
+        return cls(data=stacked.tobytes(), count=len(coordinates))
+
+    def arrays(self) -> np.ndarray:
+        """Return the coordinates, ``(count, points)``."""
+        return np.frombuffer(self.data, dtype=np.float64).reshape(self.count, -1)
+
+
+def _device_index(where: Device) -> int:
+    """Return the CUDA device index of a CuPy or PyTorch device."""
+    index = getattr(where.native, "index", None)
+    if index is None:
+        index = getattr(where.native, "id", 0)
+    return int(index or 0)
+
+
+@functools.lru_cache(maxsize=CUFINUFFT_PLAN_CACHE_MAXSIZE)
+def _cufinufft_plan(
+    nufft_type: int,
+    n_modes: tuple[int, ...],
+    n_trans: int,
+    tolerance: float,
+    isign: int,
+    sources: _Points,
+    targets: _Points | None,
+    namespace: ModuleType,
+    where: Device,
+) -> Any:
+    """Build a ``cufinufft`` plan and set its points on ``where``, once.
+
+    Setting the points sorts them on the GPU and planning the FFT costs more than
+    a transform at the sizes PyPFT meets, so a plan is reused by every call with
+    the same points, shape, batch, library and device.
+    """
+    plan = _cufinufft().Plan(
+        nufft_type,
+        n_modes[0] if nufft_type == TYPE_3 else n_modes,
+        n_trans=n_trans,
+        eps=tolerance,
+        isign=isign,
+        dtype="complex128",
+        gpu_device_id=_device_index(where=where),
+        **({} if nufft_type == TYPE_3 else {"gpu_method": CUFINUFFT_GPU_METHOD}),
+    )
+
+    def on_device(coordinates: np.ndarray) -> list[Any]:
+        return [
+            from_numpy(
+                value=np.ascontiguousarray(row),
+                namespace=namespace,
+                device=where,
+                dtype=namespace.float64,
+            )
+            for row in coordinates
+        ]
+
+    first, second = on_device(coordinates=sources.arrays())
+    if targets is None:
+        plan.setpts(first, second)
+    else:
+        target_x, target_y = on_device(coordinates=targets.arrays())
+        plan.setpts(first, second, s=target_x, t=target_y)
+    return plan
+
+
+class CufinufftNufft(BaseNufft):
+    """``cufinufft``'s types 2, 1 and 3, on the input's own CUDA device.
+
+    The same mapping as ``FinufftNufft`` (radians per pixel, rows first, the odd
+    grid's offset phase), computed on the GPU. A CuPy array or a PyTorch CUDA tensor
+    stays on its device and in its library; a NumPy array is copied to the current
+    CUDA device through CuPy and back. The points are geometry, NumPy; each set of
+    points is copied to a device once, inside a cached ``cufinufft`` plan
+    (``CUFINUFFT_PLAN_CACHE_MAXSIZE``).
+    """
+
+    takes_array_api = True
+
+    @staticmethod
+    def _on_gpu(values: Any) -> tuple[Any, bool]:
+        """Move ``values`` to the GPU if it is a NumPy array.
+
+        :returns: The GPU array, and whether it came from NumPy.
+        :raises TypeError: If ``values`` is not a NumPy array, a CuPy array or a
+            PyTorch tensor on a CUDA device.
+
+        """
+        if is_numpy_array(value=values):
+            return _cupy().asarray(values), True
+        native = device(value=values).native
+        on_cuda = getattr(native, "type", None) == "cuda" or (
+            type(native).__module__.startswith("cupy")
+        )
+        if not on_cuda:
+            raise TypeError(
+                "CUFINUFFT takes a NumPy array, a CuPy array or a PyTorch tensor on "
+                f"a CUDA device, got {type(values).__name__} on {native}"
+            )
+        return values, False
+
+    @staticmethod
+    def _execute(
+        values: Any,
+        nufft_type: int,
+        n_modes: tuple[int, ...],
+        isign: int,
+        tolerance: float,
+        sources: _Points,
+        targets: _Points | None = None,
+    ) -> Any:
+        """Run the cached plan for ``values``' batch, library and device."""
+        plan = _cufinufft_plan(
+            nufft_type=nufft_type,
+            n_modes=n_modes,
+            n_trans=int(values.shape[0]),
+            tolerance=tolerance,
+            isign=isign,
+            sources=sources,
+            targets=targets,
+            namespace=array_namespace(value=values),
+            where=device(value=values),
+        )
+        return plan.execute(_contiguous(value=values))
+
+    @staticmethod
+    def _phase(values: Any, grid: PixelGrid, kx: np.ndarray, ky: np.ndarray) -> Any:
+        """``FinufftNufft``'s offset phase, as a ``(points, 1)`` column on the GPU."""
+        xp = array_namespace(value=values)
+        phase = FinufftNufft._offset_phase(grid=grid, kx=kx, ky=ky)
+        return from_numpy(
+            value=phase.reshape(-1, 1),
+            namespace=xp,
+            device=device(value=values),
+            dtype=xp.complex128,
+        )
+
+    @staticmethod
+    def _mode_points(grid: PixelGrid, kx: np.ndarray, ky: np.ndarray) -> _Points:
+        """Return the points in radians per pixel, rows first."""
+        return _Points.of(
+            _wrap(angle=ky * grid.pixel_size), _wrap(angle=kx * grid.pixel_size)
+        )
+
+    @staticmethod
+    def _back(values: Any, from_cpu: bool) -> Any:
+        """Copy a result back to NumPy if its input came from NumPy."""
+        return values.get() if from_cpu else values
+
+    @classmethod
+    def forward(
+        cls,
+        image: Any,
+        grid: PixelGrid,
+        kx: np.ndarray,
+        ky: np.ndarray,
+        tolerance: float,
+    ) -> Any:
+        """Compute ``A f`` by a type-2 NUFFT on the GPU; see ``BaseNufft.forward``."""
+        image, from_cpu = cls._on_gpu(values=image)
+        xp = array_namespace(value=image)
+        batch = image.shape[1]
+        modes = xp.reshape(
+            xp.astype(xp.permute_dims(image, (1, 0)), xp.complex128),
+            (batch,) + grid.shape,
+        )
+        samples = cls._execute(
+            values=modes,
+            nufft_type=2,
+            n_modes=grid.shape,
+            isign=-1,
+            tolerance=tolerance,
+            sources=cls._mode_points(grid=grid, kx=kx, ky=ky),
+        )
+        samples = xp.permute_dims(xp.reshape(samples, (batch, kx.size)), (1, 0))
+        phase = cls._phase(values=image, grid=grid, kx=kx, ky=ky)
+        return cls._back(
+            values=grid.pixel_size**2 * (phase * samples), from_cpu=from_cpu
+        )
+
+    @classmethod
+    def adjoint(
+        cls,
+        values: Any,
+        grid: PixelGrid,
+        kx: np.ndarray,
+        ky: np.ndarray,
+        tolerance: float,
+    ) -> Any:
+        """``A^H c`` by a type-1 NUFFT on the GPU; see ``BaseNufft.adjoint``."""
+        values, from_cpu = cls._on_gpu(values=values)
+        xp = array_namespace(value=values)
+        batch = values.shape[1]
+        phase = cls._phase(values=values, grid=grid, kx=kx, ky=ky)
+        strengths = xp.permute_dims(
+            xp.conj(phase) * xp.astype(values, xp.complex128), (1, 0)
+        )
+        image = cls._execute(
+            values=strengths,
+            nufft_type=1,
+            n_modes=grid.shape,
+            isign=1,
+            tolerance=tolerance,
+            sources=cls._mode_points(grid=grid, kx=kx, ky=ky),
+        )
+        image = xp.reshape(image, (batch, grid.height * grid.width))
+        return cls._back(
+            values=grid.pixel_size**2 * xp.permute_dims(image, (1, 0)),
+            from_cpu=from_cpu,
+        )
+
+    @classmethod
+    def exponential_sum(
+        cls,
+        values: Any,
+        kx: np.ndarray,
+        ky: np.ndarray,
+        x: np.ndarray,
+        y: np.ndarray,
+        tolerance: float,
+    ) -> Any:
+        """Compute the exponential sum by a type-3 NUFFT on the GPU."""
+        values, from_cpu = cls._on_gpu(values=values)
+        xp = array_namespace(value=values)
+        batch = values.shape[1]
+        strengths = xp.permute_dims(xp.astype(values, xp.complex128), (1, 0))
+        sums = cls._execute(
+            values=strengths,
+            nufft_type=TYPE_3,
+            n_modes=(2,),
+            isign=1,
+            tolerance=tolerance,
+            sources=_Points.of(kx, ky),
+            targets=_Points.of(x, y),
+        )
+        sums = xp.reshape(sums, (batch, x.size))
+        return cls._back(values=xp.permute_dims(sums, (1, 0)), from_cpu=from_cpu)

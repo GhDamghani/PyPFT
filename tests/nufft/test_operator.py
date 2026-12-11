@@ -1,6 +1,5 @@
 """Tests for the NUFFT operator: every strategy against the NUDFT matrix and the math."""
 
-import importlib.util
 import sys
 
 import numpy as np
@@ -18,24 +17,7 @@ from pypft.nufft import (
 )
 
 from ..oracles.nudft import nudft_matrix
-from ..strategies import IMPLEMENTATION_ARGNAME
-
-#: Every strategy, ``FINUFFT`` skipped where ``finufft`` is not installed.
-STRATEGIES = [
-    pytest.param(
-        member,
-        id=member.name,
-        marks=pytest.mark.skipif(
-            member is NufftImplementation.FINUFFT
-            and importlib.util.find_spec("finufft") is None,
-            reason="finufft is not installed",
-        ),
-    )
-    for member in NufftImplementation
-]
-over_nufft_strategies = pytest.mark.parametrize(
-    argnames=IMPLEMENTATION_ARGNAME, argvalues=STRATEGIES
-)
+from .strategies import over_nufft_strategies
 
 #: An even and an odd grid: the odd one's pixels sit half a pixel off the modes.
 GRIDS = [

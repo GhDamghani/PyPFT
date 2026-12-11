@@ -6,7 +6,6 @@ an image whose k-space is in its range), and the accuracy on the analytic Gaussi
 against the stored regression fixture.
 """
 
-import importlib.util
 import warnings
 
 import numpy as np
@@ -26,23 +25,7 @@ from pypft.nufft._density import cell_area_weights, voronoi_weights
 
 from ..fixture_store import load_fixture, make_regression_fixtures
 from ..oracles.nudft import nudft_matrix
-from ..strategies import IMPLEMENTATION_ARGNAME
-
-STRATEGIES = [
-    pytest.param(
-        member,
-        id=member.name,
-        marks=pytest.mark.skipif(
-            member is NufftImplementation.FINUFFT
-            and importlib.util.find_spec("finufft") is None,
-            reason="finufft is not installed",
-        ),
-    )
-    for member in NufftImplementation
-]
-over_nufft_strategies = pytest.mark.parametrize(
-    argnames=IMPLEMENTATION_ARGNAME, argvalues=STRATEGIES
-)
+from .strategies import over_nufft_strategies
 
 #: Inside the pixels' Nyquist frequency pi / 0.5.
 LAYOUT = UniformPolarGrid(n_radial=10, n_angular=16, radius=6.0)

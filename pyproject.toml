@@ -99,12 +99,17 @@ gpu = [
 # CuPy publishes no macOS wheels, so the CuPy extras install nothing extra there.
 # Every ROCm wheel requires numpy 2, which the cp312 numpy floor (1.26.0, pinned by
 # constraint-dependencies) excludes, so rocm starts at CPython 3.13.
+# cuda12 also installs cufinufft, the NUFFT method's GPU strategy: py3-none wheels
+# for Linux and Windows, built against CUDA 12 only (it loads the CUDA 12 runtime
+# and cuFFT from the system), so it joins no other accelerator extra. 2.5.0 is the
+# first release whose Windows library loads.
 # scripts/Test-ExtrasResolve.ps1 checks that every extra resolves to wheels.
 cuda12 = [
   "pypft[gpu]",
   "cupy-cuda12x>=12.3.0; python_version < '3.13' and sys_platform != 'darwin'",
   "cupy-cuda12x>=13.4.0; python_version == '3.13' and sys_platform != 'darwin'",
   "cupy-cuda12x>=14.0.0; python_version >= '3.14' and sys_platform != 'darwin'",
+  "cufinufft>=2.5.0; sys_platform != 'darwin'",
 ]
 cuda13 = [
   "pypft[gpu]",
