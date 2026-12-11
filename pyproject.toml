@@ -121,6 +121,13 @@ torch = [
   "torch>=2.6.0; python_version == '3.13'",
   "torch>=2.9.0; python_version >= '3.14'",
 ]
+# The NUFFT method (pypft.nufft). finufft ships py3-none wheels (ctypes, no CPython
+# ABI) for Linux, Windows and macOS, so one floor serves every interpreter: 2.4.0 is
+# the first release that declares its own packaging dependency, which 2.3.x imports
+# without declaring.
+nufft = [
+  "finufft>=2.4.0",
+]
 
 [dependency-groups]
 dev = [
@@ -152,6 +159,7 @@ dev = [
     "array-api-compat>=1.9",
     "array-api-strict>=2.0",
     "import-linter>=2.17",
+    "finufft>=2.4.0",
 ]
 proofs = [
     "mpmath>=1.3.0",
@@ -189,6 +197,7 @@ constraint-dependencies = [
   "scipy==1.14.1; python_version == '3.13'",
   "scipy==1.16.1; python_version == '3.14'",
   "array-api-compat==1.9",
+  "finufft==2.4.0",
 ]
 
 [tool.importlinter]

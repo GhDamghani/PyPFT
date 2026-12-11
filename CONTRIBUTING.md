@@ -67,7 +67,7 @@ That environment also runs against the *oldest* supported release of each runtim
 To reproduce the "latest" leg locally, upgrade the runtime dependencies past the floors and run the gate without re-syncing (`--no-config` makes `uv pip` ignore the constraint table):
 
 ```bash
-uv pip install --no-config --upgrade matplotlib numba llvmlite numpy opencv-python-headless scipy
+uv pip install --no-config --upgrade finufft matplotlib numba llvmlite numpy opencv-python-headless scipy
 ./scripts/Invoke-QualityGate.ps1 -NoSync
 ```
 
