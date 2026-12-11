@@ -46,10 +46,10 @@ from ._slice_phase_readout_line_coil_complex import (
 
 __all__ = [
     "ARRAY_FILE_SUFFIXES",
-    "RadialLineLayout",
-    "RadialLineLayoutError",
     "NonUniformAnglesError",
     "RadialKSpace",
+    "RadialLineLayout",
+    "RadialLineLayoutError",
     "holds_several_arrays",
     "load_stored_array",
     "radial_lines_to_polar",

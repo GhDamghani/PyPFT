@@ -47,15 +47,18 @@ _RING_CONDITIONS = "ring_conditions"
 _IMAGE_CONDITIONS = "image_conditions"
 _TRUNCATED = "truncated"
 
-Built = TypeVar("Built")
-
 
 def _workers() -> int:
     """Return the thread count: one per CPU."""
     return os.cpu_count() or DEFAULT_WORKERS
 
 
-def _until_empty(
+# flake8-docstrings cannot parse type parameter lists, so the methods below keep a
+# TypeVar, and this function shares it.
+Built = TypeVar("Built")
+
+
+def _until_empty(  # noqa: UP047
     results: Iterable[Built], is_empty: Callable[[Built], bool]
 ) -> list[Built]:
     """Return ``results`` up to, not including, the first empty one."""
