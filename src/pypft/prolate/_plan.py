@@ -120,8 +120,8 @@ class ImageImplementation(Enum):
 DEFAULT_IMAGE_IMPLEMENTATION = ImageImplementation.DISK_PROLATES
 """Picked by ``benchmarks/run_prolate_benchmarks.py``: the white paper's Gaussian
 plan (40 rings x 128 spokes, ``c = 70.2``) on 256 x 256 pixels over the object's
-bounding square (79% of them inside the disk) takes 1.13 s against
-``BESSEL_SERIES``' 2.84 s; the two agree to 1e-13."""
+bounding square (79% of them inside the disk): ``DISK_PROLATES`` >
+``BESSEL_SERIES`` by ~2.5×; the two agree to 1e-13."""
 
 
 class ProlateAdequacyWarning(UserWarning):

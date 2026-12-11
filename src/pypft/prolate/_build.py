@@ -35,8 +35,8 @@ SVD_FALLBACK_DRIVER = "gesvd"
 PLAN_DISK_CACHE_NAMESPACE = "prolate_plan"
 #: Plans with at least this many coefficients are kept in the disk cache. Reading
 #: one back takes about half its build (208 rings x 392 spokes, ``epsilon = 1e-3``:
-#: 77 ms vs 35 ms at ``c = 40``, 686 coefficients; 2.7 s vs 1.0 s at ``c = 500``,
-#: 46 861), so below this the time saved is not worth a file.
+#: reading > building by ~2.2× at ``c = 40``, 686 coefficients, and ~2.7× at
+#: ``c = 500``, 46 861), so below this the time saved is not worth a file.
 PLAN_DISK_CACHE_MINIMUM_DIMENSION = 1000
 #: Names of the arrays a cached plan stores; the per-order ones end in the order.
 _ZERNIKE = "zernike_"
@@ -152,8 +152,8 @@ BUILD_IMPLEMENTATIONS: dict[BuildImplementation, type[BaseBuild]] = {
 DEFAULT_BUILD_IMPLEMENTATION = BuildImplementation.THREADED
 """Picked by ``benchmarks/run_prolate_benchmarks.py``'s plan-build group, a cold
 build (no cache) on the cardiac data's 208 rings x 392 spokes at ``epsilon =
-1e-3``, 16 threads: ``c = 500`` takes 2.7 s against ``NAIVE``'s 12.7 s, ``c = 128``
-0.33 s against 0.63 s, and ``c = 40`` ties (91 ms against 95 ms). Both give the
+1e-3``, 16 threads: ``THREADED`` > ``NAIVE`` by ~4.7× at ``c = 500``, ~1.9× at
+``c = 128``, and ``THREADED`` ≈ ``NAIVE`` at ``c = 40``. Both give the
 same plan, bit for bit."""
 
 

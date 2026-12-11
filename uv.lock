@@ -690,6 +690,22 @@ nvtx = [
 ]
 
 [[package]]
+name = "cufinufft"
+version = "2.6.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy", version = "1.26.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and sys_platform != 'darwin'" },
+    { name = "numpy", version = "2.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.13.*' and sys_platform != 'darwin'" },
+    { name = "numpy", version = "2.3.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.14.*' and sys_platform != 'darwin'" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.15'" },
+    { name = "packaging", marker = "python_full_version >= '3.15' or sys_platform != 'darwin'" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/68/5c/c06a6a604858985a913ad65f52503a03c14b27d4c67a330e19e016e83f7b/cufinufft-2.6.0-py3-none-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:70063884107793b4c29c5e9edbac33f7fa4ecf2d80b62da97a2671b6721eed22", size = 62771830, upload-time = "2026-12-02T20:31:04.17Z" },
+    { url = "https://files.pythonhosted.org/packages/2d/ec/6abe4a8a829e786185d1d9df2f4d443ad8ae01dc3f4fbfa25d387ca729ec/cufinufft-2.6.0-py3-none-win_amd64.whl", hash = "sha256:d892c6a55815b95dacfe20d42713da87f797e7f5dedf088905377abad2826e47", size = 62778341, upload-time = "2026-12-02T20:31:08.46Z" },
+]
+
+[[package]]
 name = "cupy-cuda12x"
 version = "13.6.0"
 source = { registry = "https://pypi.org/simple" }
@@ -3238,6 +3254,7 @@ dependencies = [
 [package.optional-dependencies]
 cuda12 = [
     { name = "array-api-compat" },
+    { name = "cufinufft", marker = "sys_platform != 'darwin'" },
     { name = "cupy-cuda12x", version = "13.6.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and sys_platform != 'darwin'" },
     { name = "cupy-cuda12x", version = "14.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13' and sys_platform != 'darwin'" },
 ]
@@ -3301,6 +3318,7 @@ proofs = [
 [package.metadata]
 requires-dist = [
     { name = "array-api-compat", marker = "extra == 'gpu'", specifier = ">=1.9" },
+    { name = "cufinufft", marker = "sys_platform != 'darwin' and extra == 'cuda12'", specifier = ">=2.5.0" },
     { name = "cupy-cuda12x", marker = "python_full_version == '3.13.*' and sys_platform != 'darwin' and extra == 'cuda12'", specifier = ">=13.4.0" },
     { name = "cupy-cuda12x", marker = "python_full_version < '3.13' and sys_platform != 'darwin' and extra == 'cuda12'", specifier = ">=12.3.0" },
     { name = "cupy-cuda12x", marker = "python_full_version >= '3.14' and sys_platform != 'darwin' and extra == 'cuda12'", specifier = ">=14.0.0" },

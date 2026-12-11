@@ -356,19 +356,16 @@ ARRAY_API_PFT_IMPLEMENTATIONS: frozenset[PFTImplementation] = frozenset(
 DEFAULT_PFT_IMPLEMENTATION: PFTImplementation = PFTImplementation.STACKED_KERNEL
 """The implementation used when ``implementation`` is not given explicitly.
 
-Hardcoded to the fastest implementation found by
-``benchmarks/run_pft_benchmarks.py`` for the batched ``(radial, angular,
-batch)`` scenario this default exists for: ``STACKED_KERNEL`` at ~4.7ms vs.
-``HARMONIC_LOOP``'s ~5.2-6.2ms at ``n_angular=31, n_radial=128, batch=64``.
-``HARMONIC_LOOP`` remains faster on a single, unbatched sample (~2.7ms vs.
-~3.6ms) -- a single batched ``matmul`` has nothing to amortize its own
-per-call overhead against there -- but batching is exactly the scenario this
-default is chosen for. See ``DESIGN_NOTES.md``, "PFT: ``STACKED_KERNEL`` has
-no separate ``PARALLEL`` strategy," for why. See
-``pypft.dht``'s own ``DEFAULT_IMPLEMENTATION`` docstring for a related,
-similarly-measured case (``VectorizedDHT``) that was kept despite losing on
-every benchmark, rather than removed.
-"""
+Hardcoded to the fastest implementation found by ``benchmarks/run_pft_benchmarks.py``
+for the batched ``(radial, angular, batch)`` scenario this default exists for:
+``STACKED_KERNEL`` > ``HARMONIC_LOOP`` by ~1.2× at ``n_angular=31, n_radial=128,
+batch=64``. ``HARMONIC_LOOP`` > ``STACKED_KERNEL`` by ~1.3× on a single, unbatched
+sample -- a single batched ``matmul`` has nothing to amortize its own per-call overhead
+against there -- but batching is exactly the scenario this default is chosen for. See
+``DESIGN_NOTES.md``, "PFT: ``STACKED_KERNEL`` has no separate ``PARALLEL`` strategy,"
+for why. See ``pypft.dht``'s own ``DEFAULT_IMPLEMENTATION`` docstring for a related,
+similarly-measured case (``VectorizedDHT``) that was kept despite losing on every
+benchmark, rather than removed."""
 
 
 def _validate_scaled_hankel_axes(values: Any, axis: int, angular_axis: int) -> None:

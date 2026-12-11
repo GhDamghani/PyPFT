@@ -372,8 +372,8 @@ ARRAY_API_APPLY_IMPLEMENTATIONS: frozenset[ApplyImplementation] = frozenset(
 DEFAULT_APPLY_IMPLEMENTATION = ApplyImplementation.STACKED
 """Picked by ``benchmarks/run_prolate_benchmarks.py``: k-space to image on the
 white paper's Gaussian plan (40 rings x 128 spokes, ``c = 70.2``, ``D = 2076``)
-takes 0.38 ms for a single sample against ``NUMBA``'s 0.51 ms, ``PRECOMPUTED``'s
-1.0 ms and ``NAIVE``'s 7.1 ms, and 7.8 ms for a batch of 16 against 8.5 ms
-(``PRECOMPUTED``), 9.4 ms (``NUMBA``) and 18 ms (``NAIVE``); all four agree to
+for a single sample: ``STACKED`` > ``NUMBA`` (~1.3×) > ``PRECOMPUTED`` (~2.6×) >
+``NAIVE`` (~19×), each ratio against ``STACKED``; for a batch of 16: ``STACKED`` >
+``PRECOMPUTED`` (~1.1×) > ``NUMBA`` (~1.2×) > ``NAIVE`` (~2.3×); all four agree to
 1e-13. ``NUMBA``'s loops skip the zero padding but lose to BLAS's batched
 products at these sizes."""

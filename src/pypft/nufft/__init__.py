@@ -21,7 +21,11 @@ and one of two inverses (``NufftInverse``), the density-compensated adjoint
 by a ``DensityCompensation``. Neither inverse is exact.
 
 ``FINUFFT`` needs the optional ``finufft`` package (``pip install "pypft[nufft]"``);
-without it, it raises ``NufftUnavailableError``.
+``CUFINUFFT``, the same sums on a CUDA GPU, needs ``cufinufft`` and the CUDA 12
+runtime (``pip install "pypft[cuda12]"``) and takes CuPy arrays and PyTorch CUDA
+tensors as well as NumPy arrays, returning the input's own library on its own
+device, through the operator and both ``NufftPlan`` maps. Without its package a
+strategy raises ``NufftUnavailableError``.
 """
 
 from ._density import DensityCompensation
@@ -34,7 +38,7 @@ from ._functions import (
     nufft_exponential_sum,
     nufft_forward,
 )
-from ._operator import NUFFT_EXTRA, NufftUnavailableError
+from ._operator import CUFINUFFT_EXTRA, NUFFT_EXTRA, NufftUnavailableError
 from ._plan import (
     DEFAULT_CG_TOLERANCE,
     DEFAULT_MAX_ITERATIONS,
@@ -45,6 +49,7 @@ from ._plan import (
 )
 
 __all__ = [
+    "CUFINUFFT_EXTRA",
     "DEFAULT_CG_TOLERANCE",
     "DEFAULT_MAX_ITERATIONS",
     "DEFAULT_NUFFT_IMPLEMENTATION",

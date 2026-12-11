@@ -23,9 +23,9 @@ from ._naive import NaiveDHT
 #: growth across a long-running process cycling through many orders/sizes.
 KERNEL_CACHE_MAXSIZE = 128
 #: Kernels at least this size are also kept in the disk cache (``pypft.cache``):
-#: building one costs ``size**2`` Bessel values, reading it back about 8 ms (128:
-#: 9.6 ms to build, 576: 142 ms). Smaller kernels are faster to rebuild than to
-#: read.
+#: building one costs ``size**2`` Bessel values, reading it back a roughly fixed
+#: cost (at 128 reading > building by ~1.2×, at 576 by ~18×). Smaller kernels are
+#: faster to rebuild than to read.
 KERNEL_DISK_CACHE_MINIMUM_SIZE = 128
 #: The disk cache's subdirectory for these kernels.
 KERNEL_DISK_CACHE_NAMESPACE = "dht_kernel"

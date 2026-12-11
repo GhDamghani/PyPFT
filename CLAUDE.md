@@ -343,18 +343,29 @@ down the rows). `nufft_forward` (`A`), `nufft_adjoint` (`A^H`, with the `h^2`) a
 `NufftImplementation`: `NAIVE` (chunked direct sums, exact, ~7 s at 128^2 x 128^2) and `FINUFFT`
 (default, ~6 ms; types 2/1/3; modes are pixel indices, so frequencies become `k h` folded into
 `[-pi, pi)`, an odd size's half-pixel offset is a per-point phase, finufft's first dimension
-is rows; batch = `n_trans`; `NufftUnavailableError(ImportError)` names the `nufft` extra).
+is rows; batch = `n_trans`; `NufftUnavailableError(ImportError)` names the `nufft` extra) and
+`CUFINUFFT` (`cufinufft`, in the `cuda12` extra only: its wheels link CUDA 12's `cudart`/`cuFFT`,
+floor 2.5.0, the first whose Windows DLL loads; takes CuPy arrays and PyTorch CUDA tensors, returned in
+their own library and device, NumPy through CuPy and back; `cufinufft.Plan`s with their points
+cached per points/shape/batch/library/device, `CUFINUFFT_GPU_METHOD = 1` (point-driven spreading,
+2.5x faster on center-crowded polar points); batch of 8 at 128^2: forward 2.0 ms vs `FINUFFT`'s 9.7).
+Strategies other than `CUFINUFFT` raise `TypeError` for a non-NumPy array (`takes_array_api`).
 `tolerance` bounds the distance to the discrete sum, not to the continuous transform. Tests:
 `tests/nufft/test_operator.py` against `tests/oracles/nudft.py`'s dense matrix (even and odd
 grids, frequencies past the pixel Nyquist), adjointness, linearity, batches, an off-center
-Gaussian; benchmark `benchmarks/bench_nufft.py`/`run_nufft_benchmarks.py`. Import-linter
+Gaussian; `tests/nufft/test_backends.py` (GPU against `FINUFFT`, skipped without `cufinufft`, CuPy and
+a device; `tests/nufft/strategies.py` holds the shared skips); benchmark
+`benchmarks/bench_nufft.py`/`run_nufft_benchmarks.py` (`test_bench_batch_by_library`). Locally
+`cufinufft` needs CUDA 12's `bin` registered with `os.add_dll_directory` (Python ignores `PATH`
+for DLL dependencies): an untracked `.pth` in `.venv` does it, and `uv sync` removes cufinufft. Import-linter
 treats it as a third independent method.
 
 `NufftPlan(kspace_layout, image_grid, *, inverse, density, regularization, max_iterations,
 cg_tolerance, tolerance, implementation)` (`_plan.py`) is the `PolarFourierPlan`
 (`image_layout` is the `PixelGrid`): forward is `A`; `NufftInverse.DENSITY_COMPENSATED`
 (DC-NUDFT, default) is `A^H W y`, `W = w / (h^2 (2 pi)^2)`; `LEAST_SQUARES` (LS-NUDFT) is CG on
-`(A^H W A + regularization) f = A^H W y` from zero, per batch column, `NufftConvergenceWarning`
+`(A^H W A + regularization) f = A^H W y` from zero, per batch column, written with `xp.` only (both
+maps run on the GPU with `CUFINUFFT`; `evaluate_image` and the weights stay NumPy), `NufftConvergenceWarning`
 at `max_iterations` (100). `evaluate_image` (DC only) at any points. `PixelNyquistWarning`
 when a sample's `|kx|` or `|ky|` exceeds `pi / h`. `DensityCompensation` (`_density.py`):
 `CELL_AREA` (default; annular sectors, the paper's weights), `VORONOI` (merged duplicate

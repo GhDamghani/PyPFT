@@ -95,7 +95,7 @@ _ZERNIKE: dict[ZernikeImplementation, type[BaseZernike]] = {
 }
 DEFAULT_ZERNIKE_IMPLEMENTATION = ZernikeImplementation.RECURRENCE
 """Picked by ``benchmarks/run_prolate_benchmarks.py``: 260 terms of order 20 at 512
-radii take 1.2 ms against ``NAIVE``'s 75 ms, agreeing to 1e-11."""
+radii: ``RECURRENCE`` > ``NAIVE`` by ~60×, agreeing to 1e-11."""
 
 
 def zernike_radial(
