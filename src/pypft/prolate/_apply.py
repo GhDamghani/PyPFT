@@ -15,6 +15,8 @@ Strategies (``ApplyImplementation``):
 - ``PRECOMPUTED``: the same loop with the fits precomputed once per plan.
 - ``STACKED``: every harmonic's matrix zero-padded into one ``(harmonics, rows,
   columns)`` stack, applied by one batched ``numpy.matmul`` over harmonics and batch.
+- ``NUMBA``: the same stacks, applied by ``numba``-parallel loops over harmonics and
+  rows that skip each harmonic's zero padding.
 
 Columns go in and out as ``(samples, harmonics, batch)``, coefficients as
 ``(harmonics, K_max, batch)``, zero past each harmonic's own ``K_n``.
@@ -26,6 +28,7 @@ from enum import Enum, auto
 from functools import cached_property
 
 import numpy as np
+from numba import njit, prange
 
 
 class ApplyImplementation(Enum):
@@ -34,6 +37,7 @@ class ApplyImplementation(Enum):
     NAIVE = auto()
     PRECOMPUTED = auto()
     STACKED = auto()
+    NUMBA = auto()
 
 
 class Side(Enum):
@@ -279,15 +283,82 @@ class StackedApply(BaseApply):
         return np.moveaxis(np.matmul(stack, coefficients), source=0, destination=1)
 
 
+@njit(parallel=True, cache=True)
+def _stacked_product(
+    stack: np.ndarray, columns: np.ndarray, rows: np.ndarray, inner: np.ndarray
+) -> np.ndarray:
+    """``stack[h] @ columns[h]`` for every harmonic ``h``, skipping zero padding.
+
+    Harmonic ``h`` uses only its first ``rows[h]`` rows and ``inner[h]`` columns
+    of ``stack[h]``; its other output rows are zero.
+    """
+    harmonics, height, _ = stack.shape
+    batch = columns.shape[2]
+    out = np.zeros((harmonics, height, batch), dtype=np.complex128)
+    for flat in prange(harmonics * height):
+        h = flat // height
+        i = flat % height
+        if i >= rows[h]:
+            continue
+        for b in range(batch):
+            acc = 0.0 + 0.0j
+            for j in range(inner[h]):
+                acc += stack[h, i, j] * columns[h, j, b]
+            out[h, i, b] = acc
+    return out
+
+
+class NumbaApply(BaseApply):
+    """The zero-padded stacks, applied by ``numba``-parallel loops."""
+
+    @classmethod
+    def fit(cls, operators: Operators, side: Side, columns: np.ndarray) -> np.ndarray:
+        """See ``BaseApply.fit``."""
+        stack = (
+            operators.stacked_ring_fits
+            if side is Side.KSPACE
+            else operators.stacked_image_fits
+        )
+        full = np.full(shape=operators.sizes.shape, fill_value=stack.shape[2])
+        return _stacked_product(
+            stack,
+            np.ascontiguousarray(np.moveaxis(columns, source=1, destination=0)),
+            operators.sizes,
+            full,
+        )
+
+    @classmethod
+    def synthesize(
+        cls, operators: Operators, side: Side, coefficients: np.ndarray
+    ) -> np.ndarray:
+        """See ``BaseApply.synthesize``."""
+        stack = (
+            operators.stacked_ring_matrices
+            if side is Side.KSPACE
+            else operators.stacked_image_matrices
+        )
+        full = np.full(shape=operators.sizes.shape, fill_value=stack.shape[1])
+        product = _stacked_product(
+            stack,
+            np.ascontiguousarray(coefficients, dtype=np.complex128),
+            full,
+            operators.sizes,
+        )
+        return np.moveaxis(product, source=0, destination=1)
+
+
 APPLY_IMPLEMENTATIONS: dict[ApplyImplementation, type[BaseApply]] = {
     ApplyImplementation.NAIVE: NaiveApply,
     ApplyImplementation.PRECOMPUTED: PrecomputedApply,
     ApplyImplementation.STACKED: StackedApply,
+    ApplyImplementation.NUMBA: NumbaApply,
 }
 
 DEFAULT_APPLY_IMPLEMENTATION = ApplyImplementation.STACKED
 """Picked by ``benchmarks/run_prolate_benchmarks.py``: k-space to image on the
 white paper's Gaussian plan (40 rings x 128 spokes, ``c = 70.2``, ``D = 2076``)
-takes 0.33 ms for a single sample against ``PRECOMPUTED``'s 0.75 ms and ``NAIVE``'s
-5.1 ms, and 6.4 ms for a batch of 16 against 6.9 ms and 13 ms; all three agree to
-1e-13."""
+takes 0.38 ms for a single sample against ``NUMBA``'s 0.51 ms, ``PRECOMPUTED``'s
+1.0 ms and ``NAIVE``'s 7.1 ms, and 7.8 ms for a batch of 16 against 8.5 ms
+(``PRECOMPUTED``), 9.4 ms (``NUMBA``) and 18 ms (``NAIVE``); all four agree to
+1e-13. ``NUMBA``'s loops skip the zero padding but lose to BLAS's batched
+products at these sizes."""
