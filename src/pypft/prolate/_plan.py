@@ -35,11 +35,10 @@ Harmonic ``n`` keeps ``K_n`` prolates; ``D = sum_n K_n`` is the model's dimensio
 import warnings
 from dataclasses import dataclass, field
 from enum import Enum, auto
-from functools import lru_cache, partial
+from functools import lru_cache
 from typing import Any, NamedTuple
 
 import numpy as np
-from scipy.linalg import svd
 from scipy.special import jv
 
 from pypft import backend
@@ -50,7 +49,6 @@ from pypft.axes import (
     PolarAxis,
     _validate_batch_axis,
 )
-from pypft.cache import load_arrays, store_arrays
 from pypft.dft import angular_dft, inverse_angular_dft
 from pypft.methods import UniformPolarGrid
 from pypft.utils.validators import (
@@ -70,9 +68,11 @@ from ._apply import (
     Side,
 )
 from ._build import (
-    BUILD_IMPLEMENTATIONS,
     DEFAULT_BUILD_IMPLEMENTATION,
     BuildImplementation,
+    Order,
+    OrderContext,
+    build_orders,
 )
 from ._prolates import Prolates, prolates, zernike_terms
 from ._zernike import noll_vector
@@ -101,28 +101,11 @@ BESSEL_ORIGIN = 1e-12
 #: Relative tolerance of the disk's edge: the last ring is inside the disk
 #: however its radius rounds.
 DISK_EDGE_TOLERANCE = 1e-12
-#: The LAPACK SVD driver used when the default one does not converge.
-SVD_FALLBACK_DRIVER = "gesvd"
 #: Fewest rings and image rings: both ends of the disk must be sampled.
 MINIMUM_RINGS = 2
-#: The disk cache's subdirectory for built plans (``pypft.cache``).
-PLAN_DISK_CACHE_NAMESPACE = "prolate_plan"
-#: Plans with at least this many coefficients are kept in the disk cache. Reading
-#: one back takes about half its build (208 rings x 392 spokes, ``epsilon = 1e-3``:
-#: 77 ms vs 35 ms at ``c = 40``, 686 coefficients; 2.7 s vs 1.0 s at ``c = 500``,
-#: 46 861), so below this the time saved is not worth a file.
-PLAN_DISK_CACHE_MINIMUM_DIMENSION = 1000
 #: Plans whose matrices are kept on a non-NumPy device at once (per side, library
 #: and device).
 DEVICE_OPERANDS_CACHE_MAXSIZE = 8
-#: Names of the arrays a cached plan stores; the per-order ones end in the order.
-_ZERNIKE = "zernike_"
-_MU = "mu_"
-_RING_FIT = "ring_fit_"
-_IMAGE_FIT = "image_fit_"
-_RING_CONDITIONS = "ring_conditions"
-_IMAGE_CONDITIONS = "image_conditions"
-_TRUNCATED = "truncated"
 
 
 class ImageImplementation(Enum):
@@ -303,154 +286,12 @@ def _column_indices(harmonic_range: np.ndarray, n_angular: int) -> np.ndarray:
     return harmonic_range + n_angular // 2
 
 
-def _weighted_fit(matrix: np.ndarray, weights: np.ndarray) -> tuple[np.ndarray, float]:
-    """Return ``(M^H W M)^-1 M^H W`` and the condition of ``sqrt(W) M``.
-
-    One thin SVD ``sqrt(W) M = U S V^H`` gives both: the fit is ``V S^-1 U^H
-    sqrt(W)`` and the condition ``S_0 / S_-1``. LAPACK's divide-and-conquer SVD
-    (``gesdd``) can fail to converge on some builds; the slower ``gesvd`` takes over
-    then.
-    """
-    root = np.sqrt(weights)
-    weighted = root[:, None] * matrix
-    try:
-        left, singular, right = np.linalg.svd(weighted, full_matrices=False)
-    except np.linalg.LinAlgError:
-        left, singular, right = svd(
-            weighted, full_matrices=False, lapack_driver=SVD_FALLBACK_DRIVER
-        )
-    fit = (right.conj().T / singular[None, :]) @ (left.conj().T * root[None, :])
-    return fit, float(singular[0] / singular[-1])
-
-
 def _type_is_uniform_polar_grid(value: UniformPolarGrid) -> None:
     """Type-validator for ``UniformPolarGrid``."""
     if not isinstance(value, UniformPolarGrid):
         raise TypeError(
             f"value must be {UniformPolarGrid.__name__}, got {type(value).__name__}"
         )
-
-
-class _OrderContext(NamedTuple):
-    """What building any order of a plan needs."""
-
-    space_bandwidth: float
-    epsilon: float
-    nodes: np.ndarray
-    ring_weights: np.ndarray
-    image_radii: np.ndarray
-    table: np.ndarray
-    constant: float
-
-
-class _Order(NamedTuple):
-    """One order's prolates, matrices, fits and conditions.
-
-    ``image_matrix`` and ``image_fit`` are real: harmonic ``n``'s are ``i^|n|``
-    and ``i^-|n|`` times them.
-    """
-
-    prolates: Prolates
-    ring_matrix: np.ndarray
-    ring_fit: np.ndarray
-    image_matrix: np.ndarray
-    image_fit: np.ndarray
-    ring_condition: float
-    image_condition: float
-
-
-def _order_matrices(
-    computed: Prolates, context: _OrderContext
-) -> tuple[np.ndarray, np.ndarray]:
-    """Return an order's ring matrix ``Phi_n`` and real image matrix."""
-    terms = computed.zernike.shape[0]
-    degrees = computed.order + 2 * np.arange(terms) + 1
-    image_matrix = context.constant * (
-        context.table[degrees].T
-        @ (noll_vector(order=computed.order, size=terms)[:, None] * computed.zernike)
-    )
-    return computed.evaluate(context.nodes), image_matrix
-
-
-def _build_order(order: int, context: _OrderContext) -> _Order | None:
-    """Build one order: its prolates, matrices and fits; ``None`` without prolates.
-
-    :raises ValueError: If the order has more prolates than rings or image rings.
-    """
-    computed = prolates(order, context.space_bandwidth, epsilon=context.epsilon)
-    if computed.size == 0:
-        return None
-    n_radial = context.nodes.size
-    image_rings = context.image_radii.size
-    if computed.size > n_radial or computed.size > image_rings:
-        raise ValueError(
-            f"harmonic {computed.order} has {computed.size} prolates but "
-            f"{n_radial} rings and {image_rings} image rings; it needs at "
-            f"least {computed.size} of each"
-        )
-    ring_matrix, image_matrix = _order_matrices(computed=computed, context=context)
-    ring_fit, ring_condition = _weighted_fit(
-        matrix=ring_matrix, weights=context.ring_weights
-    )
-    image_fit, image_condition = _weighted_fit(
-        matrix=image_matrix, weights=context.image_radii
-    )
-    return _Order(
-        prolates=computed,
-        ring_matrix=ring_matrix,
-        ring_fit=ring_fit,
-        image_matrix=image_matrix,
-        image_fit=image_fit,
-        ring_condition=ring_condition,
-        image_condition=image_condition,
-    )
-
-
-def _is_empty(order: _Order | None) -> bool:
-    """Whether a built order has no prolate."""
-    return order is None
-
-
-def _orders_to_arrays(orders: list[_Order], truncated: bool) -> dict[str, np.ndarray]:
-    """Return the arrays the disk cache stores for built orders."""
-    arrays = {
-        _RING_CONDITIONS: np.array([order.ring_condition for order in orders]),
-        _IMAGE_CONDITIONS: np.array([order.image_condition for order in orders]),
-        _TRUNCATED: np.array(truncated),
-    }
-    for index, order in enumerate(orders):
-        arrays[f"{_ZERNIKE}{index}"] = order.prolates.zernike
-        arrays[f"{_MU}{index}"] = order.prolates.mu
-        arrays[f"{_RING_FIT}{index}"] = order.ring_fit
-        arrays[f"{_IMAGE_FIT}{index}"] = order.image_fit
-    return arrays
-
-
-def _orders_from_arrays(
-    stored: dict[str, np.ndarray], context: _OrderContext
-) -> list[_Order]:
-    """Rebuild the orders the disk cache stored; only the matrices are computed."""
-    orders: list[_Order] = []
-    for index in range(stored[_RING_CONDITIONS].size):
-        computed = Prolates(
-            order=index,
-            space_bandwidth=context.space_bandwidth,
-            zernike=stored[f"{_ZERNIKE}{index}"],
-            mu=stored[f"{_MU}{index}"],
-        )
-        ring_matrix, image_matrix = _order_matrices(computed=computed, context=context)
-        orders.append(
-            _Order(
-                prolates=computed,
-                ring_matrix=ring_matrix,
-                ring_fit=stored[f"{_RING_FIT}{index}"],
-                image_matrix=image_matrix,
-                image_fit=stored[f"{_IMAGE_FIT}{index}"],
-                ring_condition=float(stored[_RING_CONDITIONS][index]),
-                image_condition=float(stored[_IMAGE_CONDITIONS][index]),
-            )
-        )
-    return orders
 
 
 # ======================================================================================
@@ -544,7 +385,15 @@ class ProlatePlan:
             value=self.build, enum_class=BuildImplementation
         )
         BoolValidator.type_is_bool(value=self.cache)
-        orders, truncated = self._build_orders()
+        _, cap = self._harmonic_cap()
+        orders, truncated = build_orders(
+            context=self._context(cap=cap),
+            cap=cap,
+            build=self.build,
+            cache=self.cache,
+            key=self._cache_key(),
+            is_truncated=self._is_truncated,
+        )
         object.__setattr__(self, "_prolates", tuple(o.prolates for o in orders))
         if truncated:
             self._warn_truncated()
@@ -574,7 +423,7 @@ class ProlatePlan:
         )
         return rings, image_radius * rings / (rings - 1)
 
-    def _context(self, cap: int) -> "_OrderContext":
+    def _context(self, cap: int) -> OrderContext:
         """Return what building any order ``0 .. cap`` needs."""
         n_radial = self.kspace_layout.n_radial
         rings, radius = self._image_radial()
@@ -584,7 +433,7 @@ class ProlatePlan:
             order + 2 * zernike_terms(order=order, space_bandwidth=self.space_bandwidth)
             for order in range(cap + 1)
         )
-        return _OrderContext(
+        return OrderContext(
             space_bandwidth=self.space_bandwidth,
             epsilon=self.epsilon,
             nodes=_ring_nodes(n_radial=n_radial),
@@ -609,46 +458,15 @@ class ProlatePlan:
             None if image is None else (image.n_radial, image.n_angular, image.radius),
         )
 
-    def _build_orders(self) -> tuple[list["_Order"], bool]:
-        """Build, or read from the disk cache, every order ``0 .. n_c``.
-
-        :returns: The orders, and whether the spokes cut harmonics the prolates
-            have.
-        """
-        resolved, cap = self._harmonic_cap()
-        context = self._context(cap=cap)
-        key = self._cache_key()
-        if self.cache:
-            stored = load_arrays(namespace=PLAN_DISK_CACHE_NAMESPACE, key=key)
-            if stored is not None:
-                return _orders_from_arrays(stored=stored, context=context), bool(
-                    stored[_TRUNCATED]
-                )
-        built = BUILD_IMPLEMENTATIONS[self.build].run(
-            build=partial(_build_order, context=context),
-            is_empty=_is_empty,
-            cap=cap,
-        )
-        orders = [order for order in built if order is not None]
-        if not orders:
-            raise ValueError(
-                f"no prolate reaches epsilon={self.epsilon} at space-bandwidth number "
-                f"{self.space_bandwidth}"
-            )
+    def _is_truncated(self, orders: list[Order]) -> bool:
+        """Whether the spokes, not ``n_max``, cut harmonics the prolates have."""
+        resolved, _ = self._harmonic_cap()
         cut_by_spokes = self.n_max is None or self.n_max > resolved
-        truncated = bool(
+        return bool(
             len(orders) == resolved + 1
             and cut_by_spokes
             and prolates(resolved + 1, self.space_bandwidth, epsilon=self.epsilon).size
         )
-        dimension = sum(order.prolates.size for order in orders)
-        if self.cache and dimension >= PLAN_DISK_CACHE_MINIMUM_DIMENSION:
-            store_arrays(
-                namespace=PLAN_DISK_CACHE_NAMESPACE,
-                key=key,
-                arrays=_orders_to_arrays(orders=orders, truncated=truncated),
-            )
-        return orders, truncated
 
     def _warn_truncated(self) -> None:
         """Warn ``AngularTruncationWarning``: the spokes cut harmonics."""
@@ -674,7 +492,7 @@ class ProlatePlan:
         rings, radius = self._image_radial()
         return UniformPolarGrid(n_radial=rings, n_angular=needed, radius=radius)
 
-    def _assemble_operators(self, orders: list["_Order"]) -> None:
+    def _assemble_operators(self, orders: list[Order]) -> None:
         """Index every order's matrices by signed harmonic; check conditions."""
         image_matrices: list[np.ndarray] = []
         image_fits: list[np.ndarray] = []

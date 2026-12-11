@@ -143,10 +143,10 @@ def test_bench_build(benchmark, build, space_bandwidth):
 @pytest.mark.parametrize("space_bandwidth", BUILD_SPACE_BANDWIDTHS)
 def test_bench_build_from_disk_cache(benchmark, space_bandwidth, monkeypatch, tmp_path):
     """The same plan read back from the disk cache, prolates not in memory."""
-    from pypft.prolate import _plan
+    from pypft.prolate import _build
 
     monkeypatch.setenv(CACHE_DIRECTORY_VARIABLE, str(tmp_path))
-    monkeypatch.setattr(_plan, "PLAN_DISK_CACHE_MINIMUM_DIMENSION", 0)
+    monkeypatch.setattr(_build, "PLAN_DISK_CACHE_MINIMUM_DIMENSION", 0)
     _build_plan(
         space_bandwidth=space_bandwidth,
         build=BuildImplementation.THREADED,

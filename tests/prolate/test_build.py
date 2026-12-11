@@ -15,7 +15,7 @@ from pypft.prolate import (
     ProlateAdequacyWarning,
     ProlatePlan,
 )
-from pypft.prolate import _plan as plan_module
+from pypft.prolate import _build as build_module
 from pypft.prolate import (
     prolates,
 )
@@ -55,12 +55,12 @@ def _operators(plan: ProlatePlan) -> list[np.ndarray]:
 def cache_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A fresh, empty disk cache that stores every plan, however small."""
     monkeypatch.setenv(CACHE_DIRECTORY_VARIABLE, str(tmp_path))
-    monkeypatch.setattr(plan_module, "PLAN_DISK_CACHE_MINIMUM_DIMENSION", 0)
+    monkeypatch.setattr(build_module, "PLAN_DISK_CACHE_MINIMUM_DIMENSION", 0)
     return tmp_path
 
 
 def _cached_files(directory: Path) -> list[Path]:
-    return list((directory / plan_module.PLAN_DISK_CACHE_NAMESPACE).glob("*.npz"))
+    return list((directory / build_module.PLAN_DISK_CACHE_NAMESPACE).glob("*.npz"))
 
 
 # ======================================================================================
@@ -136,7 +136,7 @@ def test_a_cached_plan_is_not_rebuilt(cache_directory, monkeypatch):
     def fail(*args, **kwargs):
         raise AssertionError("the cached plan was rebuilt")
 
-    monkeypatch.setattr(plan_module, "_build_order", fail)
+    monkeypatch.setattr(build_module, "build_order", fail)
     ProlatePlan(kspace_layout=_layout(), object_radius=OBJECT_RADIUS, epsilon=EPSILON)
 
 
@@ -162,7 +162,7 @@ def test_small_plans_are_not_stored(tmp_path, monkeypatch):
     plan = ProlatePlan(
         kspace_layout=_layout(), object_radius=OBJECT_RADIUS, epsilon=EPSILON
     )
-    assert plan.dimension < plan_module.PLAN_DISK_CACHE_MINIMUM_DIMENSION
+    assert plan.dimension < build_module.PLAN_DISK_CACHE_MINIMUM_DIMENSION
     assert not _cached_files(tmp_path)
 
 
