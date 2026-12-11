@@ -918,9 +918,10 @@ in a row. `docs/jupyter_execute/` is gitignored either way, so deleting it (alon
 
 `notebooks/` is tracked and executed in CI via `nbmake` (see the CI section above), in **series**
 (decision P2: flat files, series prefixes): a shared series `00`-`04` for what every method uses, then
-one series per method (`bz_01`... for the Bessel-zero method; `pp_`... and a `cmp_01` comparison come
-with the prolate method). Each series assumes only the shared series and its own predecessors.
-`docs/tutorials.rst` has one captioned, globbed toctree per series (`_notebooks/0*`, `_notebooks/bz_*`),
+one series per method (`bz_01`... for the Bessel-zero method, `pp_01`... for the prolate method), then
+`cmp_01`, comparing the two. Each series assumes only the shared series and its own predecessors.
+`docs/tutorials.rst` has one captioned, globbed toctree per series (`_notebooks/0*`, `_notebooks/bz_*`,
+`_notebooks/pp_*`, `_notebooks/cmp_*`),
 so the prefix is the rendered order; `NOTEBOOK_PATHS` and the `docs/conf.py` copy hook stay
 non-recursive.
 
@@ -929,7 +930,7 @@ Shared series:
 - `00_installation_and_quickstart.ipynb` — math-first description of the PFT (rendered pipeline equation,
   radial MRI named only as an application), a `pip`-first install section (venv on macOS/Linux/PowerShell/
   cmd, `py -3.12 -m venv`, conda, `python -m pip`, editable install from a clone, one line for uv), the
-  methods named as peers (prolate "coming in 0.17"), and a commented Bessel-zero tour:
+  methods named as peers, and a commented Bessel-zero tour:
   `BesselZeroGrid(n_radial=1024, n_angular=31, R=120)` (silent under `check_adequacy`) →
   `sample_cartesian(...).T` → `kspace_from_image`/`image_from_kspace` → `render_signal`/`plot_signal`,
   ending with a linked list of both series.
@@ -1002,6 +1003,29 @@ Bessel-zero series:
   prolate method (`ProlatePlan.from_kspace`, `object_radius=160`, `epsilon=1e-3`, `n_max` at the spokes'
   limit, ~12 s to build), which alone shows the anatomy.
 
+Prolate series (all on `ProlatePlan`; every number below is printed by the notebook):
+
+- `pp_01_prolates_and_zernike_radials.ipynb` — a Gauss-Jacobi rule for `u du`, orthonormal
+  `zernike_radial`, `prolates(0, 40)` and their concentrations, `NAIVE` vs `TRIDIAGONAL` `|c mu|`, the
+  Shannon count (401 vs `c^2/4 = 400`, per order the zero count to +-1), k-space orthonormality. Cites
+  Slepian IV.
+- `pp_02_prolate_plan.ipynb` — the white paper's off-center Gaussian on 64x128 out to 8 rad/unit, `R = 9`,
+  `epsilon = 1e-6`, `n_max = 63`: the four maps, `A S = I`, `Pi` idempotent, closure, image on the grid
+  and at pixels (~2e-14), `A' S' = I`, `H_5` built column by column (rank `K_5`), and the double
+  orthogonality on the object disk via a harmonic-0 plan (`n_max=0`, `c = 40`). Cites Noll.
+- `pp_03_choosing_radius_and_epsilon.ipynb` — closure against `R`, the sampling law and a ring sweep
+  (the 24-ring `ValueError`), both warnings recorded, `maximum_space_bandwidth`/`minimum_spokes` for
+  the cardiac geometry, `image_radius_factor`, the four-step recipe.
+- `pp_04_prolate_properties.ipynb` — a DFT-counterpart table, then on a `c = 16` plan: inverses, one
+  harmonic, linearity, rotation as a phase, reflection, twisted conjugate symmetry, discrete Parseval
+  through the Gram matrices (and their `N1^-2` approach), DC and center values, the coefficient bound.
+- `pp_05_measured_kspace.ipynb` — the MD-CNN batch at `R = 160` px, `epsilon = 1e-3` (warning
+  recorded, ~14 s), the image, closure 0.095 per ring, then every 4th/14th spoke (0.13/0.37 against all
+  392, ~23 s).
+- `cmp_01_both_methods.ipynb` — the Gaussian from 40x128 uniform samples: Bessel-zero 14x21 `R = 8`
+  interpolated (0.78) vs prolate (3e-14) at the Bessel-zero image points; a which-method table; dropped
+  spoke prediction at every 2nd line (prolate 0.099 vs periodic cubic spline 0.037, ~23 s).
+
 Internal plumbing (the DHT's N-D generalization, the DFT's strategies) gets no notebook of its own.
 Notebooks link to each other with plain Markdown links to the `.ipynb` file
 (`[bz_01_sampling_grid](bz_01_sampling_grid.ipynb)`); `myst_nb` resolves them in the docs build, and a
@@ -1009,7 +1033,8 @@ link to a missing notebook fails `sphinx-build -W`. See "Notebook citations and 
 the citation format — `bz_01_sampling_grid`/`bz_04_pft_and_ipft` cite Yao & Baddour Part II;
 `03_experimental_data` and `bz_06_measured_kspace` cite the MD-CNN dataset and its paper (both in
 `CITATION.cff`); `bz_02_discrete_hankel_transform` cites Baddour's DHT chapter; `bz_05_pft_properties`
-cites the Part I paper; `00`/`01`/`02`/`04`/`bz_03` cite nothing.
+cites the Part I paper; `pp_01` cites Slepian's generalized prolates, `pp_02` Noll; `pp_05` and `cmp_01`
+cite the MD-CNN dataset and paper; `00`/`01`/`02`/`04`/`bz_03`/`pp_03`/`pp_04` cite nothing.
 
 **Notebook style lints** (`CONTRIBUTING.md`, "Notebook style"): `tests/test_notebook_style.py` (no
 hard-wrapped Markdown — two consecutive prose lines, or a list item followed by a prose line, fail; no

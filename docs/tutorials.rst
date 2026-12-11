@@ -19,3 +19,17 @@ Executed and checked in CI by ``nbmake``; rendered here from the copy
    :caption: Bessel-zero method
 
    _notebooks/bz_*
+
+.. toctree::
+   :maxdepth: 1
+   :glob:
+   :caption: Prolate method
+
+   _notebooks/pp_*
+
+.. toctree::
+   :maxdepth: 1
+   :glob:
+   :caption: Comparing the methods
+
+   _notebooks/cmp_*

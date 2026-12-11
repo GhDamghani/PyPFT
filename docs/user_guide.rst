@@ -30,8 +30,8 @@ Method                 Radial step
 =====================  ====================================================================
 Bessel-zero            Baddour's discrete Hankel transform on an order-dependent Bessel-zero
                        grid (``BesselZeroPlan``); exactly invertible on that grid.
-Prolate (coming 0.17)  A fit of measured uniform polar k-space through prolate/Zernike
-                       families, accurate on the data's own samples.
+Prolate                A fit of uniform polar k-space in the prolate functions of the disk
+                       (``pypft.prolate.ProlatePlan``); exact on the model's span.
 =====================  ====================================================================
 
 The tutorials follow the same split: a shared series for what every method uses, then
@@ -384,7 +384,37 @@ is saved to and read from a ``.npz`` file by ``RadialKSpace.save``/``RadialKSpac
 A new layout
 is one reader class and one ``RadialLineLayout`` member. On an excerpt of a public
 cardiac dataset, the ``03_experimental_data`` tutorial walks through the reading and
-the ``bz_06_measured_kspace`` tutorial through the reconstruction.
+the ``bz_06_measured_kspace`` and ``pp_05_measured_kspace`` tutorials through the
+reconstruction.
+
+The prolate method
+------------------
+
+``pypft.prolate.ProlatePlan`` reads uniform polar k-space, a ``pypft.methods.UniformPolarGrid``
+of ``N1`` rings and ``N2`` spokes, as it is. It models each angular harmonic of the
+k-space as a sum of the prolate functions of the disk, Slepian's functions best
+concentrated inside an object of radius ``R``, and keeps those whose image amplitude
+``sqrt(lambda)`` is at least ``epsilon``. Four maps join the samples and the prolate
+coefficients (a ``ProlateSpectrum``): ``analyze`` and ``synthesize_kspace`` on the k-space
+side, ``analyze_image`` and ``synthesize_image`` on the side of the plan's own uniform polar
+image grid; ``image_from_kspace``/``kspace_from_image`` chain them, and
+``evaluate_image``/``evaluate_kspace`` give the model at any points in closed form::
+
+   from pypft.methods import UniformPolarGrid
+   from pypft.prolate import ProlatePlan
+
+   layout = UniformPolarGrid(n_radial=64, n_angular=128, radius=8.0)
+   plan = ProlatePlan(kspace_layout=layout, object_radius=9.0, epsilon=1e-6, n_max=63)
+   f = plan.image_from_kspace(values=F)  # F: (64, 128[, batch]) k-space samples
+   print(plan.closure(values=F))  # distance of the samples from the model's span
+
+Both fits are exact on the model's span. The plan warns ``ProlateAdequacyWarning`` when a
+fit is poorly conditioned and ``AngularTruncationWarning`` when the spokes resolve fewer
+harmonics than the prolates have. ``minimum_rings``, ``maximum_space_bandwidth`` and
+``minimum_spokes`` say what an object radius and ``epsilon`` ask of the samples; on
+measured MR data, ``epsilon = 1e-3`` with ``R`` the object's radius. The ``pp_01`` to
+``pp_05`` tutorials walk through the method, and ``cmp_01_both_methods`` compares it with
+the Bessel-zero method.
 
 Citing PyPFT
 ------------
