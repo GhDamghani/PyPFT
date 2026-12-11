@@ -729,17 +729,17 @@ def test_single_precision_samples_are_transformed_in_double_precision():
 
 
 def test_weighted_fit_falls_back_when_the_svd_does_not_converge(monkeypatch):
-    from pypft.prolate import _plan
+    from pypft.prolate import _build
 
     rng = np.random.default_rng(seed=0)
     matrix = rng.standard_normal(size=(12, 5))
     weights = rng.uniform(low=0.5, high=2.0, size=12)
-    expected, condition = _plan._weighted_fit(matrix=matrix, weights=weights)
+    expected, condition = _build.weighted_fit(matrix=matrix, weights=weights)
 
     def failing_svd(*args, **kwargs):
         raise np.linalg.LinAlgError("SVD did not converge")
 
     monkeypatch.setattr(np.linalg, "svd", failing_svd)
-    fit, fallback_condition = _plan._weighted_fit(matrix=matrix, weights=weights)
+    fit, fallback_condition = _build.weighted_fit(matrix=matrix, weights=weights)
     np.testing.assert_allclose(fit, expected, rtol=1e-12, atol=1e-12)
     assert fallback_condition == pytest.approx(condition, rel=1e-12)

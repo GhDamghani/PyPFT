@@ -103,6 +103,30 @@ class Operators:
         """
         return self.ring_weights if side is Side.KSPACE else self.image_weights
 
+    def stacked_matrices(self, side: Side) -> np.ndarray:
+        """Return the synthesis matrices of ``side``, stacked.
+
+        :param side: The sample domain.
+        :type side: Side
+        :rtype: np.ndarray
+        """
+        return (
+            self.stacked_ring_matrices
+            if side is Side.KSPACE
+            else self.stacked_image_matrices
+        )
+
+    def stacked_fits(self, side: Side) -> np.ndarray:
+        """Return the precomputed fits of ``side``, stacked.
+
+        :param side: The sample domain.
+        :type side: Side
+        :rtype: np.ndarray
+        """
+        return (
+            self.stacked_ring_fits if side is Side.KSPACE else self.stacked_image_fits
+        )
+
     def _stack(self, blocks: tuple[np.ndarray, ...], *, transpose: bool) -> np.ndarray:
         """Zero-pad ``blocks`` into one ``(H, rows, columns)`` complex stack."""
         rows = blocks[0].shape[1] if transpose else blocks[0].shape[0]
@@ -190,6 +214,13 @@ class BaseApply(ABC):
         """
 
 
+def _zero_coefficients(operators: Operators, batch: int) -> np.ndarray:
+    """Return ``(H, K_max, batch)`` complex zeros, the fits' output."""
+    return np.zeros(
+        shape=(operators.sizes.size, operators.largest_size, batch), dtype=complex
+    )
+
+
 def _synthesize_per_harmonic(
     operators: Operators, side: Side, coefficients: np.ndarray
 ) -> np.ndarray:
@@ -212,10 +243,7 @@ class NaiveApply(BaseApply):
         """See ``BaseApply.fit``."""
         root = np.sqrt(operators.weights(side=side))[:, None]
         matrices = operators.matrices(side=side)
-        out = np.zeros(
-            shape=(len(matrices), operators.largest_size, columns.shape[-1]),
-            dtype=complex,
-        )
+        out = _zero_coefficients(operators=operators, batch=columns.shape[-1])
         for index, matrix in enumerate(matrices):
             out[index, : matrix.shape[1], :] = np.linalg.lstsq(
                 root * matrix, root * columns[:, index, :], rcond=None
@@ -239,10 +267,7 @@ class PrecomputedApply(BaseApply):
     def fit(cls, operators: Operators, side: Side, columns: np.ndarray) -> np.ndarray:
         """See ``BaseApply.fit``."""
         fits = operators.fits(side=side)
-        out = np.zeros(
-            shape=(len(fits), operators.largest_size, columns.shape[-1]),
-            dtype=complex,
-        )
+        out = _zero_coefficients(operators=operators, batch=columns.shape[-1])
         for index, fit in enumerate(fits):
             out[index, : fit.shape[0], :] = fit @ columns[:, index, :]
         return out
@@ -263,11 +288,7 @@ class StackedApply(BaseApply):
     @classmethod
     def fit(cls, operators: Operators, side: Side, columns: np.ndarray) -> np.ndarray:
         """See ``BaseApply.fit``."""
-        stack = (
-            operators.stacked_ring_fits
-            if side is Side.KSPACE
-            else operators.stacked_image_fits
-        )
+        stack = operators.stacked_fits(side=side)
         return np.matmul(stack, np.moveaxis(columns, source=1, destination=0))
 
     @classmethod
@@ -275,11 +296,7 @@ class StackedApply(BaseApply):
         cls, operators: Operators, side: Side, coefficients: np.ndarray
     ) -> np.ndarray:
         """See ``BaseApply.synthesize``."""
-        stack = (
-            operators.stacked_ring_matrices
-            if side is Side.KSPACE
-            else operators.stacked_image_matrices
-        )
+        stack = operators.stacked_matrices(side=side)
         return np.moveaxis(np.matmul(stack, coefficients), source=0, destination=1)
 
 
@@ -314,11 +331,7 @@ class NumbaApply(BaseApply):
     @classmethod
     def fit(cls, operators: Operators, side: Side, columns: np.ndarray) -> np.ndarray:
         """See ``BaseApply.fit``."""
-        stack = (
-            operators.stacked_ring_fits
-            if side is Side.KSPACE
-            else operators.stacked_image_fits
-        )
+        stack = operators.stacked_fits(side=side)
         full = np.full(shape=operators.sizes.shape, fill_value=stack.shape[2])
         return _stacked_product(
             stack,
@@ -332,11 +345,7 @@ class NumbaApply(BaseApply):
         cls, operators: Operators, side: Side, coefficients: np.ndarray
     ) -> np.ndarray:
         """See ``BaseApply.synthesize``."""
-        stack = (
-            operators.stacked_ring_matrices
-            if side is Side.KSPACE
-            else operators.stacked_image_matrices
-        )
+        stack = operators.stacked_matrices(side=side)
         full = np.full(shape=operators.sizes.shape, fill_value=stack.shape[1])
         product = _stacked_product(
             stack,

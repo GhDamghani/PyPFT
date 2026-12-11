@@ -288,7 +288,9 @@ UniformPolarGrid, *, object_radius, epsilon, n_max=None, image_grid=None, implem
 a time on a thread pool, bit-identical; the cardiac `c = 500` plan takes 2.7 s threaded vs 12.7 s
 serial, mostly one thin SVD per fit giving both the fit and its condition; the image matrix is
 `i^n` times a real matrix, so its fit is a real SVD times `i^-n`). Plans with at least
-`PLAN_DISK_CACHE_MINIMUM_DIMENSION` (1000) coefficients go to the disk cache (below); `build` and
+`PLAN_DISK_CACHE_MINIMUM_DIMENSION` (1000) coefficients go to the disk cache (below;
+`_build.py`'s `build_orders` owns the per-order build and the cache round trip, the plan
+only the truncation decision); `build` and
 `cache` are `compare=False` fields. Key points:
 
 - **The model disk is the last ring**: `k_max = (N1 - 1) * radius / N1`, rings at `j / (N1 - 1)`,
