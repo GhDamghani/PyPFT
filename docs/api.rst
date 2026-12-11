@@ -6,6 +6,7 @@ pypft
 
 .. automodule:: pypft
    :members:
+   :exclude-members: NufftPlan, ProlatePlan
 
 pypft.methods
 -------------

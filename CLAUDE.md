@@ -250,7 +250,7 @@ push to `main` or `develop`. Implementation details:
 `src/pypft/__init__.py` re-exports the public surface, listed in `__all__` (which keeps `flake8`'s
 `F401` satisfied for a pure re-export module): the axis vocabulary, the DHT API, the geometry
 functions, `pypft.methods` (`PolarFourierPlan`, `PolarSampleLayout`, `PolarPoints`,
-`UniformPolarGrid`, `PixelGrid`), the generic viz (`plot_polar`, `render_cartesian`), and the
+`UniformPolarGrid`, `PixelGrid`), the three plans (`BesselZeroPlan`, `ProlatePlan`, `NufftPlan`; every other name of the prolate and NUFFT methods stays under `pypft.prolate`/`pypft.nufft`), the generic viz (`plot_polar`, `render_cartesian`), and the
 Bessel-zero method's everyday names (`BesselZeroGrid`, `BesselZeroPlan`, `LimitKind`, the samplers
 and resamplers, the domain signals, `plot_signal`, `render_signal`, `PFTTrace`,
 `trace_kspace_from_image`/`trace_image_from_kspace`), and the disk cache's `cache_directory`/
@@ -1127,7 +1127,7 @@ NUFFT series:
   9.2e-7; `NufftConvergenceWarning` recorded), error maps, the MD-CNN coils' DC-NUDFT image
   (root-sum-of-squares, round trip 0.102), and 64 golden-angle lines through `radial_lines_to_points`.
 
-- `cmp_01_both_methods.ipynb` — the Gaussian from 40x128 uniform samples: Bessel-zero 14x21 `R = 8`
+- `cmp_01_comparing_methods.ipynb` — the Gaussian from 40x128 uniform samples: Bessel-zero 14x21 `R = 8`
   interpolated (0.78) vs prolate (3e-14) at the Bessel-zero image points; a which-method table (with DC-NUDFT/LS-NUDFT columns from `nu_02`); dropped
   spoke prediction at every 2nd line (prolate 0.099 vs periodic cubic spline 0.037, ~23 s).
 

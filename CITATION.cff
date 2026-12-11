@@ -130,3 +130,51 @@ references:
     end: 211
     year: 1976
     doi: 10.1364/JOSA.66.000207
+  - type: article
+    title: "A Parallel Nonuniform Fast Fourier Transform Library Based on an \"Exponential of Semicircle\" Kernel"
+    authors:
+      - family-names: Barnett
+        given-names: A. H.
+      - family-names: Magland
+        given-names: J.
+      - family-names: af Klinteberg
+        given-names: L.
+    journal: SIAM Journal on Scientific Computing
+    volume: 41
+    issue: 5
+    start: C479
+    end: C504
+    year: 2019
+    doi: 10.1137/18M120885X
+  - type: conference-paper
+    title: "cuFINUFFT: a load-balanced GPU library for general-purpose nonuniform FFTs"
+    authors:
+      - family-names: Shih
+        given-names: Y.
+      - family-names: Wright
+        given-names: G.
+      - family-names: Andén
+        given-names: J.
+      - family-names: Blaschke
+        given-names: J.
+      - family-names: Barnett
+        given-names: A. H.
+    collection-title: "2021 IEEE International Parallel and Distributed Processing Symposium Workshops (IPDPSW)"
+    start: 688
+    end: 697
+    year: 2021
+    doi: 10.1109/IPDPSW52791.2021.00105
+  - type: article
+    title: "Sampling density compensation in MRI: Rationale and an iterative numerical solution"
+    authors:
+      - family-names: Pipe
+        given-names: J. G.
+      - family-names: Menon
+        given-names: P.
+    journal: Magnetic Resonance in Medicine
+    volume: 41
+    issue: 1
+    start: 179
+    end: 186
+    year: 1999
+    url: "https://doi.org/10.1002/(SICI)1522-2594(199901)41:1%3C179::AID-MRM25%3E3.0.CO;2-V"

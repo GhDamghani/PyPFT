@@ -138,3 +138,22 @@ def test_bessel_zero_plan_satisfies_the_plan_protocol():
     plan = BesselZeroPlan(grid=BesselZeroGrid(n_radial=8, n_angular=5, R=1.0))
     assert isinstance(plan, PolarFourierPlan)
     assert PolarFourierPlan not in type(plan).__mro__
+
+
+# ======================================================================================
+# The package facade
+# ======================================================================================
+
+
+def test_every_method_plan_is_reachable_from_the_top_level():
+    """Each method's plan is a top-level name, the same object as in its package."""
+    import pypft
+    import pypft.bessel_zero
+    import pypft.nufft
+    import pypft.prolate
+
+    assert pypft.BesselZeroPlan is pypft.bessel_zero.BesselZeroPlan
+    assert pypft.ProlatePlan is pypft.prolate.ProlatePlan
+    assert pypft.NufftPlan is pypft.nufft.NufftPlan
+    for name in ("BesselZeroPlan", "ProlatePlan", "NufftPlan"):
+        assert name in pypft.__all__

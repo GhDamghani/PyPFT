@@ -266,7 +266,7 @@ interpolator; on measured data it adds its closure (0.096 on the kept spokes, mo
 center), because it replaces the kept spokes by their projection onto its span while interpolation
 reproduces them. Past ring ~100 every method is near $\sqrt 2$: those samples are mostly noise. Use
 interpolation to densify spokes; the PPFT's strength is the image, where its support prior keeps
-undersampling errors inside $r \le R$. `notebooks/cmp_01_both_methods.ipynb` measures both.
+undersampling errors inside $r \le R$. `notebooks/cmp_01_comparing_methods.ipynb` measures both.
 
 ## Acquisition: radial lines become pairs of spokes, at uniform angles only
 
