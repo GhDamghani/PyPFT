@@ -112,7 +112,7 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
   re-run and commit the images when a figure's code changes. Not part of the gate.
 - Regenerate the regression fixtures: `uv run python scripts/make_regression_fixtures.py
   [--check] [--family NAME ...]` writes `tests/regression/*.json` (decision A12: an expensive
-  reference is computed once and stored). Seven families, each a `compute_*` function in the
+  reference is computed once and stored). Nine families, each a `compute_*` function in the
   script and one file with its inputs, the producing `pypft` version and its values:
   `forward_errors` (Gaussian dB errors over eight grids up to 64x766), `kernel_oracle`
   (`tests/oracles`' kernel matrix applied to a seeded input at 32x12), `adequacy_fit_points`
@@ -120,7 +120,9 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
   (Nystrom `|c mu|` at `c = 40`), `ppft_brute_force` (`tests/oracles/ppft_brute_force.py`'s
   quadrature image of a seeded model k-space at `c = 16`) and `prolate_md_cnn_closure` (the
   MD-CNN sample's closure under a `ProlatePlan`, `R = 160` px, `epsilon = 1e-3`: 0.0954, ~12 s,
-  needs the downloaded sample). Tests read them
+  needs the downloaded sample), `nufft_gaussian` (both NUFFT inverses' relative L2 on the
+40x128 Gaussian, every density) and `nufft_md_cnn_round_trip` (the DC-NUDFT round trip, 0.102,
+needs the sample). A `Family` may carry its own `rtol`. Tests read them
   via `tests/fixture_store.py` (imports the script with `importlib`, which itself puts the repo
   root on `sys.path` to import `tests.fixtures`/`tests.oracles`); fast tests compare current
   output on cheap inputs, and `tests/test_regression_fixtures.py`'s slow test recomputes every
@@ -333,7 +335,7 @@ only the truncation decision); `build` and
 
 ## Architecture: the NUFFT method (`src/pypft/nufft/`)
 
-So far the operator only (no plan yet): `A f (k_j) = h^2 sum_q f(x_q) exp(-i k_j . x_q)` from a
+The operator (`_functions.py`, `_operator.py`): `A f (k_j) = h^2 sum_q f(x_q) exp(-i k_j . x_q)` from a
 `PixelGrid` image to a `PolarSampleLayout`'s points (`kspace_points`: `r cos a`, `r sin a`, `y`
 down the rows). `nufft_forward` (`A`), `nufft_adjoint` (`A^H`, with the `h^2`) and
 `nufft_exponential_sum` (`sum_j c_j exp(+i k_j . x)` at any points, no `h^2`), each
@@ -347,6 +349,21 @@ is rows; batch = `n_trans`; `NufftUnavailableError(ImportError)` names the `nuff
 grids, frequencies past the pixel Nyquist), adjointness, linearity, batches, an off-center
 Gaussian; benchmark `benchmarks/bench_nufft.py`/`run_nufft_benchmarks.py`. Import-linter
 treats it as a third independent method.
+
+`NufftPlan(kspace_layout, image_grid, *, inverse, density, regularization, max_iterations,
+cg_tolerance, tolerance, implementation)` (`_plan.py`) is the `PolarFourierPlan`
+(`image_layout` is the `PixelGrid`): forward is `A`; `NufftInverse.DENSITY_COMPENSATED`
+(DC-NUDFT, default) is `A^H W y`, `W = w / (h^2 (2 pi)^2)`; `LEAST_SQUARES` (LS-NUDFT) is CG on
+`(A^H W A + regularization) f = A^H W y` from zero, per batch column, `NufftConvergenceWarning`
+at `max_iterations` (100). `evaluate_image` (DC only) at any points. `PixelNyquistWarning`
+when a sample's `|kx|` or `|ky|` exceeds `pi / h`. `DensityCompensation` (`_density.py`):
+`CELL_AREA` (default; annular sectors, the paper's weights), `VORONOI` (merged duplicate
+points share a cell; a guard ring closes the outer cells), `PIPE_MENON` (20 iterations through
+the operator with a Gaussian image window of std a quarter of the grid side, which keeps the
+kernel positive; worse than `CELL_AREA` on uniform polar data). The LS-NUDFT system is very
+ill-conditioned: early-stopped CG lands far closer to the truth (9.2e-7 on the 40x128 Gaussian)
+than an exact `lstsq` (8.9e-4 on the white paper's grid), and its last digits vary with
+finufft's threading, hence `NUFFT_RECOMPUTE_RTOL`. Tests: `tests/nufft/test_plan.py`.
 
 ## Architecture: the disk cache (`src/pypft/cache.py`)
 
