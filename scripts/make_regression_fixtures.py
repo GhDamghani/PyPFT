@@ -45,7 +45,13 @@ from pypft.bessel_zero.grid import BesselZeroGrid  # noqa: E402
 from pypft.bessel_zero.plan import BesselZeroPlan  # noqa: E402
 from pypft.bessel_zero.resample import resample_uniform_polar  # noqa: E402
 from pypft.bessel_zero.transform import Direction  # noqa: E402
-from pypft.methods import UniformPolarGrid  # noqa: E402
+from pypft.methods import PixelGrid, UniformPolarGrid  # noqa: E402
+from pypft.nufft import (  # noqa: E402
+    DensityCompensation,
+    NufftInverse,
+    NufftPlan,
+    kspace_points,
+)
 from pypft.prolate import (  # noqa: E402
     ProlateAdequacyWarning,
     ProlatePlan,
@@ -64,6 +70,11 @@ SAMPLES_DIRECTORY = REPO_ROOT / "tests" / "samples"
 #: same code differs only by BLAS/FFT rounding between machines.
 RECOMPUTE_RTOL = 1e-9
 RECOMPUTE_ATOL = 1e-9
+#: The NUFFT families' relative tolerance: ``finufft`` spreads on several threads,
+#: so its sums differ in the last bits from run to run, and the least-squares
+#: inverse's conjugate gradients on an ill-conditioned system amplify that to
+#: about ``1e-3`` relative in its error.
+NUFFT_RECOMPUTE_RTOL = 1e-2
 
 # ======================================================================================
 # Families
@@ -428,6 +439,134 @@ def compute_prolate_md_cnn_closure() -> dict[str, Any]:
     }
 
 
+# --------------------------------------------------------------------------------------
+# NUFFT: the off-center Gaussian and the measured sample
+# --------------------------------------------------------------------------------------
+
+#: The white paper's Gaussian: unit width, centered at ``(x, y)``, ``y`` down.
+NUFFT_GAUSSIAN_CENTER = (1.5, -0.7)
+#: Its uniform polar k-space: 40 rings x 128 spokes out to 8 rad/unit.
+NUFFT_GAUSSIAN_KSPACE = {"n_radial": 40, "n_angular": 128, "radius": 8.0}
+#: The density-compensated image on 0.1-unit pixels over the Gaussian.
+NUFFT_GAUSSIAN_DC_GRID = {"height": 120, "width": 120, "pixel_size": 0.1}
+#: The least-squares unknowns: Nyquist-sized pixels ``pi / k_max`` over the object.
+NUFFT_GAUSSIAN_LS_GRID = {"height": 48, "width": 48, "pixel_size": 0.375}
+#: The measured sample's density-compensated image: one pixel per readout sample.
+NUFFT_MD_CNN_GRID = {"height": 416, "width": 416, "pixel_size": 1.0}
+
+
+def _off_center_gaussian(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Evaluate the white paper's Gaussian at image points."""
+    center_x, center_y = NUFFT_GAUSSIAN_CENTER
+    return np.exp(-((x - center_x) ** 2 + (y - center_y) ** 2) / 2.0)
+
+
+def _off_center_gaussian_kspace(layout: UniformPolarGrid) -> np.ndarray:
+    """Its Fourier transform ``int f exp(-i k . x) dx`` at a layout's samples."""
+    center_x, center_y = NUFFT_GAUSSIAN_CENTER
+    kx, ky = kspace_points(layout=layout)
+    return (
+        2.0
+        * np.pi
+        * np.exp(-(kx**2 + ky**2) / 2.0)
+        * np.exp(-1j * (kx * center_x + ky * center_y))
+    )
+
+
+def nufft_gaussian_errors(*, inverse: NufftInverse) -> dict[str, float]:
+    """Reconstruct the Gaussian with one inverse and every density compensation.
+
+    :param inverse: The reconstruction.
+    :type inverse: pypft.nufft.NufftInverse
+    :returns: The relative L2 error on the pixels, by density compensation name.
+    :rtype: dict[str, float]
+
+    """
+    layout = UniformPolarGrid(**NUFFT_GAUSSIAN_KSPACE)
+    grid = PixelGrid(
+        **(
+            NUFFT_GAUSSIAN_DC_GRID
+            if inverse is NufftInverse.DENSITY_COMPENSATED
+            else NUFFT_GAUSSIAN_LS_GRID
+        )
+    )
+    values = _off_center_gaussian_kspace(layout=layout)
+    truth = _off_center_gaussian(x=grid.x, y=grid.y)
+    errors = {}
+    for density in DensityCompensation:
+        plan = NufftPlan(
+            kspace_layout=layout, image_grid=grid, inverse=inverse, density=density
+        )
+        with warnings.catch_warnings():
+            # The CG stops at its iteration cap short of its residual target on
+            # this ill-conditioned system; the cap is part of what is measured.
+            warnings.simplefilter(action="ignore", category=UserWarning)
+            image = plan.image_from_kspace(values)
+        errors[density.name] = float(
+            np.linalg.norm(image - truth) / np.linalg.norm(truth)
+        )
+    return errors
+
+
+def compute_nufft_gaussian() -> dict[str, Any]:
+    """Measure both NUFFT inverses on the white paper's off-center Gaussian.
+
+    :returns: The family's inputs and values.
+    :rtype: dict[str, Any]
+
+    """
+    return {
+        "inputs": {
+            "center": list(NUFFT_GAUSSIAN_CENTER),
+            "kspace": NUFFT_GAUSSIAN_KSPACE,
+            "density_compensated_grid": NUFFT_GAUSSIAN_DC_GRID,
+            "least_squares_grid": NUFFT_GAUSSIAN_LS_GRID,
+        },
+        "values": {
+            "density_compensated": nufft_gaussian_errors(
+                inverse=NufftInverse.DENSITY_COMPENSATED
+            ),
+            "least_squares": nufft_gaussian_errors(inverse=NufftInverse.LEAST_SQUARES),
+        },
+    }
+
+
+def compute_nufft_md_cnn_round_trip() -> dict[str, Any]:
+    """Take the MD-CNN sample to its density-compensated image and back.
+
+    :returns: The family's inputs and values.
+    :rtype: dict[str, Any]
+
+    """
+    lines = load_stored_array(path=SAMPLES_DIRECTORY / MD_CNN_FILENAME, name="data")
+    kspace = select_radial_kspace(
+        values=lines,
+        layout=RadialLineLayout.SLICE_PHASE_READOUT_LINE_COIL_COMPLEX,
+        selection={"coil": None},
+    )
+    values = kspace.values.astype(np.complex128)
+    layout = UniformPolarGrid(
+        n_radial=values.shape[0],
+        n_angular=values.shape[1],
+        radius=float(kspace.radius),
+    )
+    round_trip = {}
+    for density in DensityCompensation:
+        plan = NufftPlan(
+            kspace_layout=layout,
+            image_grid=PixelGrid(**NUFFT_MD_CNN_GRID),
+            density=density,
+        )
+        end = plan.kspace_from_image(plan.image_from_kspace(values))
+        round_trip[density.name] = float(
+            np.linalg.norm(end - values) / np.linalg.norm(values)
+        )
+    return {
+        "inputs": {"sample": MD_CNN_FILENAME, "image_grid": NUFFT_MD_CNN_GRID},
+        "values": {"round_trip": round_trip},
+    }
+
+
 # ======================================================================================
 # Storage
 # ======================================================================================
@@ -439,6 +578,7 @@ class Family:
 
     filename: str
     compute: Callable[[], dict[str, Any]]
+    rtol: float = RECOMPUTE_RTOL
 
 
 FAMILIES = {
@@ -464,6 +604,16 @@ FAMILIES = {
     "prolate_md_cnn_closure": Family(
         filename="prolate_md_cnn_closure.json",
         compute=compute_prolate_md_cnn_closure,
+    ),
+    "nufft_gaussian": Family(
+        filename="nufft_gaussian.json",
+        compute=compute_nufft_gaussian,
+        rtol=NUFFT_RECOMPUTE_RTOL,
+    ),
+    "nufft_md_cnn_round_trip": Family(
+        filename="nufft_md_cnn_round_trip.json",
+        compute=compute_nufft_md_cnn_round_trip,
+        rtol=NUFFT_RECOMPUTE_RTOL,
     ),
 }
 
@@ -506,27 +656,29 @@ def load_fixture(name: str) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def values_match(stored: Any, computed: Any) -> bool:
+def values_match(stored: Any, computed: Any, rtol: float = RECOMPUTE_RTOL) -> bool:
     """Compare two JSON values, numbers within the recomputation tolerances.
 
     :param stored: The stored value.
     :type stored: Any
     :param computed: The recomputed value.
     :type computed: Any
+    :param rtol: The relative tolerance between numbers.
+    :type rtol: float
     :returns: Whether they match.
     :rtype: bool
 
     """
     if isinstance(stored, dict) and isinstance(computed, dict):
         return stored.keys() == computed.keys() and all(
-            values_match(stored[key], computed[key]) for key in stored
+            values_match(stored[key], computed[key], rtol) for key in stored
         )
     if isinstance(stored, list) and isinstance(computed, list):
         return len(stored) == len(computed) and all(
-            values_match(a, b) for a, b in zip(stored, computed)
+            values_match(a, b, rtol) for a, b in zip(stored, computed)
         )
     if isinstance(stored, float) and isinstance(computed, float):
-        return abs(stored - computed) <= RECOMPUTE_ATOL + RECOMPUTE_RTOL * abs(stored)
+        return abs(stored - computed) <= RECOMPUTE_ATOL + rtol * abs(stored)
     return stored == computed
 
 
@@ -572,7 +724,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             stored = load_fixture(name)
             matched = values_match(
                 stored["inputs"], computed["inputs"]
-            ) and values_match(stored["values"], computed["values"])
+            ) and values_match(
+                stored["values"], computed["values"], FAMILIES[name].rtol
+            )
             print(f"{name}: {'matches' if matched else 'MISMATCH'}")
             status = status if matched else 1
         else:

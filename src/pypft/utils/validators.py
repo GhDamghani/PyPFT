@@ -197,6 +197,18 @@ class FloatValidator:
         if value <= 0:
             raise ValueError(f"value must be positive, got {value}")
 
+    @staticmethod
+    def value_is_non_negative(value: float) -> None:
+        """Value-validator to check if a float is non-negative.
+
+        :param value: The value to be validated.
+        :type value: float
+        :raises ValueError: If the value is negative.
+
+        """
+        if value < 0:
+            raise ValueError(f"value must be non-negative, got {value}")
+
 
 # ========================================================================================
 # Sequences: str
