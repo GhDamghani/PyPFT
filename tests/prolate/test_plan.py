@@ -1,5 +1,6 @@
 """Tests for the prolate plan: its maps, their exact properties, every strategy."""
 
+import os
 import warnings
 from functools import lru_cache
 
@@ -280,7 +281,7 @@ def test_few_spokes_warn_angular_truncation_at_the_callers_line():
             object_radius=OBJECT_RADIUS,
             epsilon=EPSILON,
         )
-    assert record[0].filename == __file__
+    assert os.path.normcase(record[0].filename) == os.path.normcase(__file__)
 
 
 def test_n_max_below_the_spokes_limit_cuts_harmonics_silently():
@@ -345,7 +346,7 @@ def test_too_few_rings_warn_inadequacy_at_the_callers_line():
             object_radius=OBJECT_RADIUS,
             epsilon=EPSILON,
         )
-    assert record[0].filename == __file__
+    assert os.path.normcase(record[0].filename) == os.path.normcase(__file__)
     largest = maximum_space_bandwidth(n_radial=rings, epsilon=EPSILON) / K_MAX
     assert f"object radius of at most {largest:.4g}" in str(record[0].message)
 
