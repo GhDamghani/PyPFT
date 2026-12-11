@@ -80,7 +80,7 @@ To add or upgrade a dependency, don't hand-edit the version pins; use `uv add "<
 - `black`, `isort`: code formatting and import sorting.
 - `flake8` with `flake8-pyproject`, `flake8-docstrings` (missing-docstring checks), and `flake8-rst-docstrings` (reStructuredText docstring validation).
 - `pyright`: static type checking.
-- `import-linter`: import contracts (`[tool.importlinter]` in `pyproject.toml`): the methods (`pypft.bessel_zero`, `pypft.prolate`) never import each other, and no shared module imports a method; only the top-level `pypft` facade re-exports them.
+- `import-linter`: import contracts (`[tool.importlinter]` in `pyproject.toml`): the methods (`pypft.bessel_zero`, `pypft.prolate`, `pypft.nufft`) never import each other, and no shared module imports a method; only the top-level `pypft` facade re-exports them.
 - `vulture`, `pytest-vulture`: dead-code detection.
 - `pytest`, `pytest-benchmark`, `pytest-cov`: tests, benchmarks, and coverage.
 - `pre-commit`: runs the commit hooks (`.pre-commit-config.yaml`): notebook stripping (`scripts/strip_notebook.py`) and Markdown table prettifying (`scripts/prettify_markdown_tables.py`).

@@ -208,7 +208,7 @@ constraint-dependencies = [
 [tool.importlinter]
 root_package = "pypft"
 
-# The methods are peers: neither reaches into the other.
+# The methods are peers: none reaches into another.
 [[tool.importlinter.contracts]]
 name = "The methods are independent of each other"
 type = "independence"
