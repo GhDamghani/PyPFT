@@ -42,18 +42,26 @@ Array libraries and devices
 
 Plans are built on the CPU in ``float64`` NumPy arrays. Applying one is written against
 the array API standard (``pypft.backend``), so the arithmetic can run in the input's own
-array library and on its own device. So far this covers the Bessel-zero method's radial
-step, ``scaled_hankel`` with ``PFTImplementation.STACKED_KERNEL`` (the default): given a
-CuPy or PyTorch array, it returns one of the same library on the same device, the kernel
-stack copied there once and cached. The angular DFT and the plan's
-``kspace_from_image``/``image_from_kspace`` take NumPy arrays only.
+array library and on its own device: the prolate method's ``ApplyImplementation.STACKED``
+(the default), whose four maps and ``image_from_kspace``/``kspace_from_image`` run in that
+library, and the Bessel-zero method's radial step, ``scaled_hankel`` with
+``PFTImplementation.STACKED_KERNEL`` (the default). Given a CuPy or PyTorch array, each
+returns one of the same library on the same device, the plan's matrices copied there once
+and cached. The Bessel-zero angular DFT and plan calls take NumPy arrays only.
 
-A NumPy array needs nothing extra. Any other library needs the ``gpu`` extra, which
-installs ``array-api-compat``; the array library itself is never a PyPFT dependency:
+A NumPy array needs nothing extra. Any other library needs ``array-api-compat``, which
+every accelerator extra installs together with its array library:
 
 .. code-block:: bash
 
-   pip install "pypft[gpu]"
+   pip install "pypft[cuda12]"   # CuPy for CUDA 12 (Linux, Windows)
+   pip install "pypft[cuda13]"   # CuPy for CUDA 13 (Linux, Windows)
+   pip install "pypft[rocm]"     # CuPy for ROCm 7.0 (Linux, CPython 3.13+)
+   pip install "pypft[torch]"    # PyTorch from PyPI
+   pip install "pypft[gpu]"      # array-api-compat only: bring your own library
+
+PyPI's PyTorch wheels carry CUDA only on Linux; elsewhere install a CUDA build from
+PyTorch's own index and add ``pypft[gpu]``.
 
 .. code-block:: python
 
