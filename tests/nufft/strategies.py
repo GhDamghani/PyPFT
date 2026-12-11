@@ -1,5 +1,6 @@
 """Parametrization over every NUFFT strategy, each skipped where it cannot run."""
 
+import importlib
 import importlib.util
 
 import pytest
@@ -12,8 +13,8 @@ from ..strategies import IMPLEMENTATION_ARGNAME
 def cufinufft_usable() -> bool:
     """Tell whether ``cufinufft`` loads and CuPy sees a CUDA device."""
     try:
-        import cufinufft  # noqa: F401
-        import cupy
+        importlib.import_module(name="cufinufft")
+        cupy = importlib.import_module(name="cupy")
     except ImportError:
         return False
     try:

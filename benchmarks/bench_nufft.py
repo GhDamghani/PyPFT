@@ -37,8 +37,8 @@ GPU_BATCH = 8
 def _cufinufft_usable() -> bool:
     """Tell whether ``cufinufft`` loads and CuPy sees a CUDA device."""
     try:
-        import cufinufft  # noqa: F401
-        import cupy
+        importlib.import_module(name="cufinufft")
+        cupy = importlib.import_module(name="cupy")
     except ImportError:
         return False
     try:

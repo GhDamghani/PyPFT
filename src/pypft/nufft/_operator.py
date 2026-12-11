@@ -18,6 +18,7 @@ reshaping and validation.
 """
 
 import functools
+import importlib
 from dataclasses import dataclass
 from types import ModuleType
 from typing import Any
@@ -75,7 +76,7 @@ def _cufinufft() -> ModuleType:
 
     """
     try:
-        import cufinufft
+        cufinufft = importlib.import_module(name="cufinufft")
     except ImportError as error:
         raise NufftUnavailableError(
             "this NUFFT implementation needs the optional cufinufft package and the "
@@ -394,7 +395,7 @@ def _cupy() -> ModuleType:
 
     """
     try:
-        import cupy
+        cupy = importlib.import_module(name="cupy")
     except ImportError as error:
         raise NufftUnavailableError(
             "CUFINUFFT on a NumPy array needs CuPy to reach the GPU: install it "
