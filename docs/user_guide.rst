@@ -346,7 +346,11 @@ center sample into two spokes, so ``L`` lines at uniform angles over half a turn
 order) become a uniform polar frequency-domain array with ``2 * L`` spokes, returned as
 a ``RadialKSpace`` with the frequency radius it covers (radians per pixel of the
 readout's own inverse DFT). Golden-angle and other non-uniform trajectories raise
-``NonUniformAnglesError``.
+``NonUniformAnglesError`` there; ``radial_lines_to_points`` splits them the same way
+but keeps every spoke at its own angle, returning a ``RadialPoints``: the samples with
+their ``PolarPoints``, the ``kspace_layout`` of a ``pypft.nufft.NufftPlan`` (pixel size
+``1.0``), the method that reads any trajectory. ``select_radial_points`` is the
+matching reader.
 
 Readers for specific array layouts sit on top, one ``RadialLineLayout`` member each,
 named by the array's axes in order, whether the lines were measured or generated:

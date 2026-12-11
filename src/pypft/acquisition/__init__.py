@@ -9,12 +9,15 @@ This package bridges the two, in three layers:
   ready for ``pypft.bessel_zero.resample_uniform_polar_frequency`` (the exact path,
   ``pypft.BesselZeroPlan.image_from_kspace``) or
   ``pypft.prolate.ProlatePlan.from_kspace`` (the prolate method). Data from any
-  source goes through these two directly.
+  source goes through these two directly. Lines at any other angles (golden angle)
+  go through ``radial_lines_to_points`` instead, into ``RadialPoints``: the samples
+  with their ``pypft.methods.PolarPoints``, ``pypft.nufft.NufftPlan``'s input.
 - **One reader per array layout**: ``select_radial_kspace`` reads an array whose
   lines are laid out as a given ``RadialLineLayout`` describes, whether measured or
   generated, and ``selectable_axes`` lists the axes a selection chooses from (slices,
   phases, coils, ...). A selection takes one index of an axis, or keeps the whole
-  axis in the batch. A layout describes an array's axes only, never a file format.
+  axis in the batch; ``select_radial_points`` reads the same selection into
+  ``RadialPoints``. A layout describes an array's axes only, never a file format.
 - **Files**: ``load_stored_array`` reads an array from a file, whatever its layout: a
   ``.npy`` file's single array, or one named array of a ``.npz`` or ``.mat`` file,
   which ``holds_several_arrays`` tells apart and ``stored_arrays`` lists.
@@ -39,7 +42,13 @@ from ._files import (
     load_stored_array,
     stored_arrays,
 )
-from ._kspace import NonUniformAnglesError, RadialKSpace, radial_lines_to_polar
+from ._kspace import (
+    NonUniformAnglesError,
+    RadialKSpace,
+    RadialPoints,
+    radial_lines_to_points,
+    radial_lines_to_polar,
+)
 from ._slice_phase_readout_line_coil_complex import (
     SlicePhaseReadoutLineCoilComplexReader,
 )
@@ -50,10 +59,13 @@ __all__ = [
     "RadialKSpace",
     "RadialLineLayout",
     "RadialLineLayoutError",
+    "RadialPoints",
     "holds_several_arrays",
     "load_stored_array",
+    "radial_lines_to_points",
     "radial_lines_to_polar",
     "select_radial_kspace",
+    "select_radial_points",
     "selectable_axes",
     "stored_arrays",
 ]
@@ -152,3 +164,33 @@ def select_radial_kspace(
 
     """
     return _reader(layout=layout).read(values=values, selection=selection)
+
+
+def select_radial_points(
+    values: np.ndarray,
+    *,
+    layout: RadialLineLayout,
+    selection: Mapping[str, int | None] | None = None,
+) -> RadialPoints:
+    """Read an array's radial k-space as spokes at their own angles.
+
+    The counterpart of ``select_radial_kspace`` for ``pypft.nufft.NufftPlan``: the
+    same selection, converted by ``radial_lines_to_points``, so it reads a layout
+    whatever its line angles.
+
+    :param values: The array of radial lines, e.g. from ``load_stored_array``.
+    :type values: np.ndarray
+    :param layout: The array's layout.
+    :type layout: RadialLineLayout
+    :param selection: The index, or ``None``, per selectable axis.
+    :type selection: Mapping[str, int | None] | None
+    :returns: The selected k-space with the position of every sample.
+    :rtype: RadialPoints
+    :raises TypeError: If any argument has the wrong type.
+    :raises ValueError: If the selection names an unknown axis or an index outside its
+        axis.
+    :raises RadialLineLayoutError: If the array is not laid out as ``layout``
+        describes.
+
+    """
+    return _reader(layout=layout).read_points(values=values, selection=selection)

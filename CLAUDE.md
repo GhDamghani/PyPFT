@@ -697,6 +697,10 @@ line angles are measured."
   in any order; anything else (golden angle) raises `NonUniformAnglesError(ValueError)`. Returns
   `RadialKSpace(values, radius)` (frozen, `eq=False`; `radius = n_radial * 2 pi / readout` radians per
   pixel of the readout's inverse DFT), with `save`/`load` to `.npz` (`allow_pickle=False`).
+  `radial_lines_to_points` (same arguments, any angles) returns `RadialPoints(values, layout:
+  PolarPoints)`: spoke `l` the forward half, `L + l` the backward, angles wrapped to `[-pi, pi)`,
+  radii `k * 2 pi / readout`; a `NufftPlan`'s input (golden-angle Gaussian 1.2e-2).
+  Readers' `read_points`/public `select_radial_points` share `read`'s selection (`_selected_lines`).
 - **Readers** (`_base.py`): `BaseRadialReader`, classmethod-only like the DHT strategies, with four hooks
   on **arrays, never files** (`_axis_sizes(shape)`, `_select_lines(values, *, index)`, `_line_angles`,
   `_center_index`) and template methods `selectable_axes(values)`/`read(values, *, selection)`. A

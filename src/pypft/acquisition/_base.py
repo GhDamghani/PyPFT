@@ -31,7 +31,13 @@ from pypft.utils.validators import (
     StrValidator,
 )
 
-from ._kspace import RadialKSpace, _value_has_lines, radial_lines_to_polar
+from ._kspace import (
+    RadialKSpace,
+    RadialPoints,
+    _value_has_lines,
+    radial_lines_to_points,
+    radial_lines_to_polar,
+)
 
 #: The index a selectable axis takes when a selection omits it.
 _DEFAULT_INDEX = 0
@@ -195,6 +201,58 @@ class BaseRadialReader:
         :raises RadialLineLayoutError: If the array is not in this layout.
 
         """
+        lines, angles, center_index = cls._selected_lines(
+            values=values, selection=selection
+        )
+        return radial_lines_to_polar(
+            lines=lines, angles=angles, center_index=center_index
+        )
+
+    @classmethod
+    def read_points(
+        cls, values: np.ndarray, *, selection: Mapping[str, int | None] | None = None
+    ) -> RadialPoints:
+        """Read the selected k-space of an array as spokes at their own angles.
+
+        The counterpart of ``read`` for any line angles: the selection works the same
+        way, and the lines are converted by
+        ``pypft.acquisition.radial_lines_to_points`` instead.
+
+        :param values: The array.
+        :type values: np.ndarray
+        :param selection: The index or ``None`` per selectable axis; every axis takes
+            index ``0`` when omitted.
+        :type selection: Mapping[str, int | None] | None
+        :returns: The selected k-space with the position of every sample.
+        :rtype: RadialPoints
+        :raises TypeError: If any argument has the wrong type.
+        :raises ValueError: If the selection names an unknown axis or an index outside
+            its axis, or the array holds no line.
+        :raises RadialLineLayoutError: If the array is not in this layout.
+
+        """
+        lines, angles, center_index = cls._selected_lines(
+            values=values, selection=selection
+        )
+        return radial_lines_to_points(
+            lines=lines, angles=angles, center_index=center_index
+        )
+
+    @classmethod
+    def _selected_lines(
+        cls, values: np.ndarray, selection: Mapping[str, int | None] | None
+    ) -> tuple[np.ndarray, np.ndarray, int]:
+        """Select an array's lines, with their angles and center index.
+
+        :param values: The array.
+        :type values: np.ndarray
+        :param selection: The index or ``None`` per selectable axis.
+        :type selection: Mapping[str, int | None] | None
+        :returns: The lines ``(readout, line[, batch])``, every kept axis flattened
+            into the batch axis, their angles and the center's readout index.
+        :rtype: tuple[np.ndarray, np.ndarray, int]
+
+        """
         sizes = cls.selectable_axes(values=values)
         index = cls._selection_index(
             sizes=sizes, selection={} if selection is None else selection
@@ -206,8 +264,8 @@ class BaseRadialReader:
         if lines.ndim > _LINES_SAMPLE_NDIM:
             # Every kept axis, flattened into PyPFT's single trailing batch axis.
             lines = lines.reshape((n_readout, n_lines, -1))
-        return radial_lines_to_polar(
-            lines=lines,
-            angles=cls._line_angles(n_lines=n_lines),
-            center_index=cls._center_index(n_readout=n_readout),
+        return (
+            lines,
+            cls._line_angles(n_lines=n_lines),
+            cls._center_index(n_readout=n_readout),
         )
