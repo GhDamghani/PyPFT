@@ -39,7 +39,11 @@ def test_recomputing_a_family_matches_its_stored_file(name: str) -> None:
     stored = load_fixture(name)
     computed = make_regression_fixtures.document(name)
     assert make_regression_fixtures.values_match(stored["inputs"], computed["inputs"])
-    assert make_regression_fixtures.values_match(stored["values"], computed["values"])
+    assert make_regression_fixtures.values_match(
+        stored["values"],
+        computed["values"],
+        make_regression_fixtures.FAMILIES[name].rtol,
+    )
 
 
 def test_check_mode_reports_a_tampered_fixture(

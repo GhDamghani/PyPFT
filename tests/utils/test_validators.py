@@ -7,6 +7,7 @@ import pytest
 
 from pypft.utils.validators import (
     BoolValidator,
+    FloatValidator,
     IntValidator,
     MappingValidator,
     PathValidator,
@@ -68,3 +69,13 @@ def test_type_is_mapping_accepts_mappings(value: object) -> None:
 def test_type_is_mapping_rejects_non_mappings(value: object) -> None:
     with pytest.raises(TypeError, match="Mapping"):
         MappingValidator.type_is_mapping(value=value)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("value", [0.0, 1e-300, 2.5])
+def test_value_is_non_negative_accepts_zero_and_positives(value: float) -> None:
+    FloatValidator.value_is_non_negative(value=value)
+
+
+def test_value_is_non_negative_rejects_negatives() -> None:
+    with pytest.raises(ValueError, match="non-negative"):
+        FloatValidator.value_is_non_negative(value=-1e-12)
