@@ -288,7 +288,7 @@ def _series_J_signed(n: int, z, terms: int):
 
 @claim(
     equation="image-in-h",
-    section="3.2",
+    section="3.4",
     statement="the image constant: the inverse harmonic transform of the disk-limited "
     "F_n(rho) = Q^|n|_m(rho/rho_max) is 2 pi i^|n| rho_max^2 h(2 pi rho_max r), with h "
     "Noll's Bessel term; symbolic rho_max, |n| <= 3 (both signs), m <= 2, to r^14",
@@ -363,7 +363,7 @@ def plane_orthogonality():
 @claim(
     fast=True,
     equation="double-orthogonality-disk",
-    section="3.3-3.6",
+    section="3.6",
     statement="constants of the image: ||g||^2 on [0,R] is rho_max^2 Omega^2 mu^2, on the "
     "whole plane rho_max^2; hence lambda = Omega^2 mu^2",
 )
@@ -396,6 +396,181 @@ def coefficient_bound_constant():
     return (
         sp.simplify(norm_f * norm_g / rho_max**2 - sp.sqrt(lam) / rho_max * norm_f) == 0
     )
+
+
+@claim(
+    fast=True,
+    equation="compact-projection",
+    section="5.8",
+    statement="compact projection: for an image harmonic f_n = r^|n| (1 + r^2) on [0, R], "
+    "int_0^1 F_n(rho_max rhat) phi(rhat) rhat drhat = 2 pi i^-|n| R^2 int_0^1 f_n(R x) "
+    "(T phi)(x) x dx, T the finite Hankel operator of Omega = 2 pi rho_max R, so "
+    "T phi = mu phi gives 2 pi i^-|n| mu; phi = Q^|n|_m, |n| <= 2 (both signs), m <= 1, "
+    "symbolic rho_max and R, every power of rho_max to 2|n| + 8",
+)
+def compact_projection():
+    radius, rho_max, x, rh = sp.symbols("R rho_max x rhat", positive=True)
+    big_omega = sp.Symbol("Omega", positive=True)
+    terms = 4
+    ok = True
+    for n in range(-2, 3):
+        order = abs(n)
+        image = r**order * (1 + r**2)
+        for m in range(2):
+            phi = as_expression(QS[order][m], n=sp.Integer(order), variable=rh)
+            # the harmonic transform of the image, zero past R
+            harmonic = (
+                2
+                * sp.pi
+                * I ** (-n)
+                * sp.integrate(
+                    sp.expand(
+                        image * _series_J_signed(n, 2 * sp.pi * rho * r, terms) * r
+                    ),
+                    (r, 0, radius),
+                )
+            )
+            # the coefficient: the k-space harmonic projected onto phi on the unit disk
+            coefficient = sp.integrate(
+                sp.expand(harmonic.subs(rho, rho_max * rh) * phi * rh), (rh, 0, 1)
+            )
+            # the finite Hankel operator of order |n| applied to phi, at x = r / R
+            operator = sp.integrate(
+                sp.expand(
+                    _series_J_signed(order, big_omega * x * rh, terms) * phi * rh
+                ),
+                (rh, 0, 1),
+            )
+            projection = (
+                2
+                * sp.pi
+                * I ** (-order)
+                * radius**2
+                * sp.integrate(
+                    sp.expand(image.subs(r, radius * x) * operator * x), (x, 0, 1)
+                )
+            ).subs(big_omega, 2 * sp.pi * rho_max * radius)
+            difference = sp.expand(coefficient - projection)
+            ok &= all(
+                sp.simplify(difference.coeff(rho_max, k)) == 0
+                for k in range(2 * order + 2 * terms)
+            )
+    return ok
+
+
+def _constant_term(expression, variable):
+    """The term of a Laurent polynomial that does not contain ``variable``: (1/2pi) times
+    the integral over a full turn, with ``variable`` = exp(i angle)."""
+    return sp.Add(
+        *[
+            term
+            for term in sp.Add.make_args(sp.expand(expression))
+            if not term.has(variable)
+        ]
+    )
+
+
+def _coupling(n: int, k: int, n_prime: int, k_prime: int, z, rh, terms: int):
+    """The shift coupling C^{n n'}_{k k'} with Zernike functions in place of prolates:
+    int_0^1 Q^|n|_k J_{n-n'}(z rhat) Q^|n'|_k' rhat drhat, J as its power series."""
+    phi = as_expression(QS[abs(n)][k], n=sp.Integer(abs(n)), variable=rh)
+    phi_prime = as_expression(
+        QS[abs(n_prime)][k_prime], n=sp.Integer(abs(n_prime)), variable=rh
+    )
+    integrand = sp.expand(
+        phi * _series_J_signed(n - n_prime, z * rh, terms) * phi_prime * rh
+    )
+    return sp.integrate(integrand, (rh, 0, 1))
+
+
+@claim(
+    equation="shift-coupling",
+    section="12.4",
+    statement="shift coupling: the coefficients of e^{-i z rhat cos(theta0 - psi)} sum_n' "
+    "F_n'(rhat) e^{i n' psi}, F_n' = sum_k' a_n'k' phi_|n'|k', projected onto "
+    "phi_|n|k, are sum (-i)^(n-n') e^{-i(n-n') theta0} C^{nn'}_{kk'} a_n'k' with "
+    "C = int_0^1 phi_|n|k J_{n-n'}(z rhat) phi_|n'|k' rhat drhat, z = 2 pi rho_max r0; "
+    "C(0) = I and C^{nn'}_{kk'} = (-1)^(n-n') C^{n'n}_{k'k}; any orthonormal family "
+    "(here Zernike), |n'| <= 1, k, k' <= 1, |n| <= 2, symbolic a and theta0, to z^8",
+)
+def shift_coupling():
+    z, v, w, rh = sp.symbols("z v w rhat")  # v = e^{i psi}, w = e^{i theta0}
+    order = 8
+    terms = order // 2 + 1
+    inputs = {(m, k): sp.Symbol(f"a{m}_{k}") for m in range(-1, 2) for k in range(2)}
+    spectrum = sum(
+        value * as_expression(QS[abs(m)][k], n=sp.Integer(abs(m)), variable=rh) * v**m
+        for (m, k), value in inputs.items()
+    )
+    plane_wave = sum(
+        (-I * z * rh) ** p * ((w / v + v / w) / 2) ** p / sp.factorial(p)
+        for p in range(order + 1)
+    )
+    product = sp.expand(plane_wave * spectrum)
+    ok = True
+    for n in range(-2, 3):
+        harmonic = _constant_term(product * v ** (-n), v)
+        for k in range(2):
+            phi = as_expression(QS[abs(n)][k], n=sp.Integer(abs(n)), variable=rh)
+            projected = sp.integrate(sp.expand(harmonic * phi * rh), (rh, 0, 1))
+            rule = sum(
+                (-I) ** (n - m)
+                * w ** (-(n - m))
+                * _coupling(n, k, m, k_prime, z, rh, terms)
+                * value
+                for (m, k_prime), value in inputs.items()
+            )
+            difference = sp.expand(projected - rule)
+            ok &= all(
+                sp.simplify(difference.coeff(z, p)) == 0 for p in range(order + 1)
+            )
+    pairs = [(m, k) for m in range(-2, 3) for k in range(2)]
+    for n, k in pairs:
+        for m, k_prime in pairs:
+            coupling = _coupling(n, k, m, k_prime, z, rh, terms)
+            ok &= sp.simplify(coupling.subs(z, 0) - int((n, k) == (m, k_prime))) == 0
+            swapped = _coupling(m, k_prime, n, k, z, rh, terms)
+            ok &= sp.expand(coupling - (-1) ** (n - m) * swapped) == 0
+    return ok
+
+
+@claim(
+    fast=True,
+    equation="compact-projection",
+    section="5.8",
+    control=True,
+    statement="CONTROL (must fail): the compact projection with the phase i^+|n|",
+)
+def compact_projection_control():
+    radius, rho_max, x, rh = sp.symbols("R rho_max x rhat", positive=True)
+    big_omega = sp.Symbol("Omega", positive=True)
+    terms, n = 4, 1
+    image = r * (1 + r**2)
+    phi = as_expression(QS[n][0], n=sp.Integer(n), variable=rh)
+    harmonic = (
+        2
+        * sp.pi
+        * I ** (-n)
+        * sp.integrate(
+            sp.expand(image * _series_J_signed(n, 2 * sp.pi * rho * r, terms) * r),
+            (r, 0, radius),
+        )
+    )
+    coefficient = sp.integrate(
+        sp.expand(harmonic.subs(rho, rho_max * rh) * phi * rh), (rh, 0, 1)
+    )
+    operator = sp.integrate(
+        sp.expand(_series_J_signed(n, big_omega * x * rh, terms) * phi * rh),
+        (rh, 0, 1),
+    )
+    projection = (
+        2
+        * sp.pi
+        * I**n
+        * radius**2
+        * sp.integrate(sp.expand(image.subs(r, radius * x) * operator * x), (x, 0, 1))
+    ).subs(big_omega, 2 * sp.pi * rho_max * radius)
+    return sp.simplify(sp.expand(coefficient - projection)) == 0
 
 
 @claim(
