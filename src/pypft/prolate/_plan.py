@@ -220,8 +220,8 @@ def image_radius_factor(epsilon: float) -> float:
 
     :param epsilon: The truncation level.
     :type epsilon: float
-    :returns: 2 at ``epsilon >= 1e-6``, 4 at ``epsilon <= 1e-12``, linear in
-        ``log10(epsilon)`` between.
+    :returns: 1.5 at ``epsilon >= 1e-3``, 2 at ``1e-6``, 4 at ``epsilon <=
+        1e-12``, linear in ``log10(epsilon)`` between.
     :rtype: float
     :raises TypeError: If ``epsilon`` is not a float.
     :raises ValueError: If ``epsilon`` is not strictly positive.
