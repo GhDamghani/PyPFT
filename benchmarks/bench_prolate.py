@@ -1,7 +1,8 @@
 """pytest-benchmark suite comparing the prolate core's strategies.
 
-Four algorithms, one group each: evaluating the Zernike radial basis, computing
-``mu`` of the tridiagonal eigenvectors, computing the prolates of one order, and
+Five algorithms, one group each: evaluating the Zernike radial basis, computing
+``mu`` of the tridiagonal eigenvectors, computing the prolates of one order,
+building a plan (cold, without the disk cache, and read back from it), and
 applying a built plan (k-space to image, single sample and batch); the first three
 timed uncached (``_PROLATES``'s classes directly), at the cardiac data's scale
 ``c = 500`` and the paper's ``c = 40``.
@@ -10,6 +11,7 @@ Not part of the package's test suite (outside ``testpaths``); run explicitly via
 ``run_prolate_benchmarks.py``.
 """
 
+import os
 import warnings
 from functools import lru_cache
 
@@ -17,12 +19,14 @@ import numpy as np
 import pytest
 from scipy.linalg import eigh_tridiagonal
 
+from pypft.cache import CACHE_DIRECTORY_VARIABLE
 from pypft.methods import UniformPolarGrid
 from pypft.prolate import (
     _MU,
     _PROLATES,
     _ZERNIKE,
     ApplyImplementation,
+    BuildImplementation,
     MuImplementation,
     ProlateAdequacyWarning,
     ProlateImplementation,
@@ -87,6 +91,77 @@ def test_bench_prolates(benchmark, implementation, space_bandwidth):
         space_bandwidth=space_bandwidth,
         epsilon=EPSILON,
         mu=_MU[MuImplementation.NAIVE],
+    )
+
+
+#: The cardiac data's k-space (208 rings, 392 spokes, unit sample spacing), at
+#: ``epsilon = 1e-3``, object radii giving these space-bandwidth numbers.
+BUILD_RINGS = 208
+BUILD_SPOKES = 392
+BUILD_RADIUS = float(np.pi)
+BUILD_EPSILON = 1e-3
+BUILD_SPACE_BANDWIDTHS = (40.0, 128.0, 500.0)
+
+
+def _build_plan(
+    space_bandwidth: float, build: BuildImplementation, cache: bool
+) -> ProlatePlan:
+    layout = UniformPolarGrid(
+        n_radial=BUILD_RINGS, n_angular=BUILD_SPOKES, radius=BUILD_RADIUS
+    )
+    k_max = BUILD_RADIUS * (BUILD_RINGS - 1) / BUILD_RINGS
+    with warnings.catch_warnings():
+        warnings.simplefilter(action="ignore", category=UserWarning)
+        return ProlatePlan(
+            kspace_layout=layout,
+            object_radius=space_bandwidth / k_max,
+            epsilon=BUILD_EPSILON,
+            build=build,
+            cache=cache,
+        )
+
+
+def _clear_prolates() -> None:
+    """Empty the in-memory prolate cache, so a build computes every order."""
+    from pypft.prolate import _cached_prolates
+
+    _cached_prolates.cache_clear()
+
+
+@pytest.mark.parametrize("space_bandwidth", BUILD_SPACE_BANDWIDTHS)
+@pytest.mark.parametrize("build", list(BuildImplementation))
+def test_bench_build(benchmark, build, space_bandwidth):
+    """A plan built from nothing: prolates, matrices and fits, no disk cache."""
+    benchmark.pedantic(
+        _build_plan,
+        kwargs={"space_bandwidth": space_bandwidth, "build": build, "cache": False},
+        setup=_clear_prolates,
+        rounds=3,
+    )
+
+
+@pytest.mark.parametrize("space_bandwidth", BUILD_SPACE_BANDWIDTHS)
+def test_bench_build_from_disk_cache(benchmark, space_bandwidth, monkeypatch, tmp_path):
+    """The same plan read back from the disk cache, prolates not in memory."""
+    from pypft.prolate import _plan
+
+    monkeypatch.setenv(CACHE_DIRECTORY_VARIABLE, str(tmp_path))
+    monkeypatch.setattr(_plan, "PLAN_DISK_CACHE_MINIMUM_DIMENSION", 0)
+    _build_plan(
+        space_bandwidth=space_bandwidth,
+        build=BuildImplementation.THREADED,
+        cache=True,
+    )
+    assert os.listdir(tmp_path)
+    benchmark.pedantic(
+        _build_plan,
+        kwargs={
+            "space_bandwidth": space_bandwidth,
+            "build": BuildImplementation.THREADED,
+            "cache": True,
+        },
+        setup=_clear_prolates,
+        rounds=3,
     )
 
 

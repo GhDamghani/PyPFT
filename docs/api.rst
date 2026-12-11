@@ -19,6 +19,12 @@ pypft.backend
 .. automodule:: pypft.backend
    :members:
 
+pypft.cache
+-----------
+
+.. automodule:: pypft.cache
+   :members:
+
 pypft.axes
 ----------
 

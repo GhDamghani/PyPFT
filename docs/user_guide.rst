@@ -416,6 +416,36 @@ measured MR data, ``epsilon = 1e-3`` with ``R`` the object's radius. The ``pp_01
 ``pp_05`` tutorials walk through the method, and ``cmp_01_both_methods`` compares it with
 the Bessel-zero method.
 
+The disk cache
+--------------
+
+Building a plan is the expensive part: a measured-data prolate plan (``c = 500``) takes a
+few seconds, and a large Bessel-zero grid's discrete Hankel kernels cost ``n_radial**2``
+Bessel values per order. Both depend only on the plan's parameters, so PyPFT keeps them
+in a disk cache and reads them back on every later build with the same parameters, in
+any process. The cache is on by default; ``ProlatePlan(..., cache=False)`` skips it for
+one plan. Small plans and kernels are never stored, since they build faster than they
+read back.
+
+.. code-block:: python
+
+   import pypft
+
+   print(pypft.cache_directory())  # where the cache lives
+   pypft.clear_cache()  # delete it; the next build recomputes
+
+``cache_directory()`` is the platform's per-user cache directory followed by ``pypft``
+(``%LOCALAPPDATA%\pypft\Cache`` on Windows, ``~/Library/Caches/pypft`` on macOS,
+``~/.cache/pypft`` elsewhere), or the directory named by the ``PYPFT_CACHE_DIR``
+environment variable when it is set. Each file is keyed by its parameters and the
+installed PyPFT version, so an upgrade never reads an older version's arrays; clear the
+cache to reclaim its space. A cache that cannot be read or written warns
+``pypft.cache.CacheWarning`` and the plan is built as if it were empty.
+
+A prolate plan is built one harmonic order per CPU at a time
+(``BuildImplementation.THREADED``, the default); ``BuildImplementation.NAIVE`` builds the
+orders one after another.
+
 Citing PyPFT
 ------------
 

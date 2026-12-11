@@ -1,7 +1,8 @@
 """PyPFT: a polar Fourier transform toolkit for polar-coordinate MR images.
 
 Methods are peers, each a plan satisfying ``PolarFourierPlan``: so far the
-Bessel-zero method (``pypft.bessel_zero``).
+Bessel-zero method (``pypft.bessel_zero``). Built plans are kept in a disk cache
+(``pypft.cache``): ``cache_directory`` says where, ``clear_cache`` deletes it.
 """
 
 from .axes import DEFAULT_BATCH_AXIS, POLAR_SAMPLE_NDIM, PolarAxis
@@ -24,6 +25,7 @@ from .bessel_zero import (
     trace_image_from_kspace,
     trace_kspace_from_image,
 )
+from .cache import cache_directory, clear_cache
 from .dht import (
     DHTImplementation,
     hankel_transform,
@@ -53,7 +55,9 @@ __all__ = [
     "PolarSpatialAngularSignal",
     "PolarSpatialHarmonicSignal",
     "UniformPolarGrid",
+    "cache_directory",
     "cartesian_to_polar",
+    "clear_cache",
     "hankel_transform",
     "inverse_hankel_transform",
     "plot_polar",

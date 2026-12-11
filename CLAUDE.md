@@ -249,7 +249,8 @@ functions, `pypft.methods` (`PolarFourierPlan`, `PolarSampleLayout`, `PolarPoint
 `UniformPolarGrid`), the generic viz (`plot_polar`, `render_cartesian`), and the
 Bessel-zero method's everyday names (`BesselZeroGrid`, `BesselZeroPlan`, `LimitKind`, the samplers
 and resamplers, the domain signals, `plot_signal`, `render_signal`, `PFTTrace`,
-`trace_kspace_from_image`/`trace_image_from_kspace`). `pypft.bessel_zero.__all__` additionally
+`trace_kspace_from_image`/`trace_image_from_kspace`), and the disk cache's `cache_directory`/
+`clear_cache`. `pypft.bessel_zero.__all__` additionally
 lists its warnings/errors (`AdequacyWarning`, `NyquistWarning`, `AngularUpsamplingWarning`,
 `RadiusCoverageError`) and plumbing (`scaled_hankel`, `Direction`, `PFTImplementation`), which stay
 off the top level: filtering a warning is an opt-in developer action, and `scaled_hankel` is the
@@ -281,8 +282,12 @@ implementation, mu)` -> `Prolates` (`ProlateImplementation`: `NAIVE` Nystrom ref
 `TRIDIAGONAL` default; `MuImplementation`), cached by every argument. `ProlatePlan(kspace_layout:
 UniformPolarGrid, *, object_radius, epsilon, n_max=None, image_grid=None, implementation)`
 (`_plan.py`) is a frozen, hashable `PolarFourierPlan`; every matrix is built on construction
-(serial; the cardiac `c = 500` plan takes ~12 s, mostly one thin SVD per matrix giving both a fit
-and its condition). Key points:
+(`BuildImplementation`, `_build.py`: `NAIVE` serial, `THREADED` default, one order per CPU at
+a time on a thread pool, bit-identical; the cardiac `c = 500` plan takes 2.7 s threaded vs 12.7 s
+serial, mostly one thin SVD per fit giving both the fit and its condition; the image matrix is
+`i^n` times a real matrix, so its fit is a real SVD times `i^-n`). Plans with at least
+`PLAN_DISK_CACHE_MINIMUM_DIMENSION` (1000) coefficients go to the disk cache (below); `build` and
+`cache` are `compare=False` fields. Key points:
 
 - **The model disk is the last ring**: `k_max = (N1 - 1) * radius / N1`, rings at `j / (N1 - 1)`,
   space-bandwidth number `c = k_max R`; `evaluate_kspace` treats the last ring as inside however it rounds
@@ -308,6 +313,26 @@ and its condition). Key points:
   `PRECOMPUTED`, `STACKED` (zero-padded stacks, one batched matmul; default, numbers in its
   docstring). Tests: `tests/prolate/test_plan.py` (~1.4 s; every exact property over every
   strategy, analytic Gaussian, compact projection, energies, rotation, brute-force oracle fixture).
+
+## Architecture: the disk cache (`src/pypft/cache.py`)
+
+Parameter-determined arrays are stored as `.npz` (`allow_pickle=False`) under
+`cache_directory()`: `CACHE_DIRECTORY_VARIABLE` (`PYPFT_CACHE_DIR`) when set, else the platform's
+per-user cache directory plus `CACHE_APP_NAME` (`%LOCALAPPDATA%\pypft\Cache`,
+`~/Library/Caches/pypft`, `$XDG_CACHE_HOME`/`~/.cache` + `pypft`), stdlib only. **On by
+default**; `clear_cache()` deletes the directory; both are re-exported at the top level.
+`load_arrays`/`store_arrays(namespace, key, ...)`: file = sha256 of `(namespace, installed pypft
+version, CACHE_FORMAT_VERSION, key)` (raise the format version whenever a stored layout changes,
+since dev builds share one version string), written to a `mkstemp` `.part` file and
+`os.replace`d; unreadable/unwritable files warn `CacheWarning` and compute instead. Two users:
+`pypft.dht._cached` (namespace `dht_kernel`, kernels of size >= `KERNEL_DISK_CACHE_MINIMUM_SIZE`
+128, under the in-memory `lru_cache`, so `CACHED_BESSEL`/`VECTORIZED` and the Bessel-zero kernel
+stack all benefit; `NaiveDHT` stays uncached) and `ProlatePlan` (namespace `prolate_plan`: per
+order the prolates' `zernike`/`mu` and both real fits, the conditions and the truncation flag;
+matrices are recomputed on read, warnings re-emitted at the same stacklevel). `tests/conftest.py`
+points `PYPFT_CACHE_DIR` at a session temp directory deleted at the end; tests of the cache use
+`monkeypatch.setenv` on `tmp_path`. Tests: `tests/test_cache.py`, `tests/prolate/test_build.py`,
+`tests/dht/test_disk_cache.py`; benchmark: `bench_prolate.py`'s `test_bench_build*` groups.
 
 ## Architecture: the array-API seam (`src/pypft/backend.py`)
 
@@ -361,10 +386,10 @@ points:
   `pypft.bessel_zero.BaseSignal` and `resample_uniform_polar`; `scaled_hankel` accepts any rank
   (`value_is_at_least_1d` plus its two distinct named axes). `MatplotlibValidator` (`type_is_axes`, `type_is_figure`) covers
   `pypft.viz`'s `Axes`/`Figure` arguments and its `PFTTrace.figures` field, ordered before `NumpyValidator`
-  (third-party classes are alphabetical: `matplotlib` before `numpy`). `IntValidator.value1_is_less_than_value2`,
+  (third-party classes are alphabetical: `matplotlib` before `numpy`). `BoolValidator.type_is_bool` validates `ProlatePlan.cache`. `IntValidator.value1_is_less_than_value2`,
   `StrValidator.type_is_str` and `MappingValidator.type_is_mapping` (`collections.abc.Mapping`) validate
   `pypft.acquisition`'s selections; `PathValidator.value_has_suffix_in` (case-insensitive suffix set)
-  validates `pypft.acquisition`'s array files. `tests/utils/test_validators.py` covers those four only.
+  validates `pypft.acquisition`'s array files. `tests/utils/test_validators.py` covers those five only.
 - Methods are named `type_is_<typename>` (type-validators, raise `TypeError`) or
   `value_<is|has|should|...>_<condition>` (value-validators, raise `ValueError`, or an `OSError` subclass
   for filesystem-state checks like "path writable").

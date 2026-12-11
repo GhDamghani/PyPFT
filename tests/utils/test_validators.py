@@ -6,11 +6,23 @@ from pathlib import Path
 import pytest
 
 from pypft.utils.validators import (
+    BoolValidator,
     IntValidator,
     MappingValidator,
     PathValidator,
     StrValidator,
 )
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_type_is_bool_accepts_bools(value: bool) -> None:
+    BoolValidator.type_is_bool(value=value)
+
+
+@pytest.mark.parametrize("value", [1, 0, "True", None])
+def test_type_is_bool_rejects_others(value: object) -> None:
+    with pytest.raises(TypeError, match="bool"):
+        BoolValidator.type_is_bool(value=value)  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize(("value1", "value2"), [(0, 1), (-3, 0), (4, 5)])
