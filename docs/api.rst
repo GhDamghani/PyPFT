@@ -91,6 +91,12 @@ pypft.prolate
 .. automodule:: pypft.prolate
    :members:
 
+pypft.nufft
+-----------
+
+.. automodule:: pypft.nufft
+   :members:
+
 pypft.acquisition
 -----------------
 

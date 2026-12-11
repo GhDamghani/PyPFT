@@ -207,7 +207,7 @@ root_package = "pypft"
 [[tool.importlinter.contracts]]
 name = "The methods are independent of each other"
 type = "independence"
-modules = ["pypft.bessel_zero", "pypft.prolate"]
+modules = ["pypft.bessel_zero", "pypft.nufft", "pypft.prolate"]
 
 # The shared plumbing sits below every method; only the package facade
 # (pypft/__init__.py) imports the methods to re-export them.
@@ -227,7 +227,7 @@ source_modules = [
   "pypft.utils",
   "pypft.viz",
 ]
-forbidden_modules = ["pypft.bessel_zero", "pypft.prolate"]
+forbidden_modules = ["pypft.bessel_zero", "pypft.nufft", "pypft.prolate"]
 
 [tool.setuptools]
 package-dir = {"" = "src"}
