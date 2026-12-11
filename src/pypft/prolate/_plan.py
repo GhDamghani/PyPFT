@@ -1157,9 +1157,8 @@ def _device_operands(
     phases = np.exp(1j * np.outer(plan.harmonics, layout.angles))
     operators = plan._operators
     stacked = (
-        (operators.stacked_ring_fits, operators.stacked_ring_matrices)
-        if side is Side.KSPACE
-        else (operators.stacked_image_fits, operators.stacked_image_matrices)
+        operators.stacked_fits(side=side),
+        operators.stacked_matrices(side=side),
     )
     arrays = (np.conj(phases) / layout.n_angular, phases.T) + stacked
     return _DeviceOperands(

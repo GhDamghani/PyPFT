@@ -13,7 +13,7 @@ Strategies:
 
 import os
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from enum import Enum, auto
 from functools import partial
@@ -55,6 +55,18 @@ def _workers() -> int:
     return os.cpu_count() or DEFAULT_WORKERS
 
 
+def _until_empty(
+    results: Iterable[Built], is_empty: Callable[[Built], bool]
+) -> list[Built]:
+    """Return ``results`` up to, not including, the first empty one."""
+    kept: list[Built] = []
+    for result in results:
+        if is_empty(result):
+            break
+        kept.append(result)
+    return kept
+
+
 class BaseBuild(ABC):
     """A strategy running a per-order build over orders ``0 .. cap``."""
 
@@ -92,13 +104,9 @@ class SerialBuild(BaseBuild):
         cap: int,
     ) -> list[Built]:
         """See ``BaseBuild.run``."""
-        results: list[Built] = []
-        for order in range(cap + 1):
-            result = build(order)
-            if is_empty(result):
-                break
-            results.append(result)
-        return results
+        return _until_empty(
+            results=(build(order) for order in range(cap + 1)), is_empty=is_empty
+        )
 
 
 class ThreadedBuild(BaseBuild):
@@ -113,17 +121,17 @@ class ThreadedBuild(BaseBuild):
     ) -> list[Built]:
         """See ``BaseBuild.run``."""
         workers = _workers()
-        results: list[Built] = []
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            for start in range(0, cap + 1, workers):
-                batch = list(
-                    pool.map(build, range(start, min(start + workers, cap + 1)))
-                )
-                for result in batch:
-                    if is_empty(result):
-                        return results
-                    results.append(result)
-        return results
+            # Each batch is built whole before it is read; none past the first
+            # empty order is started.
+            batches = (
+                list(pool.map(build, range(start, min(start + workers, cap + 1))))
+                for start in range(0, cap + 1, workers)
+            )
+            return _until_empty(
+                results=(result for batch in batches for result in batch),
+                is_empty=is_empty,
+            )
 
 
 class BuildImplementation(Enum):
