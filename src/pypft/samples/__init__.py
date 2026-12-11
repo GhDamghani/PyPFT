@@ -114,7 +114,8 @@ _RECIPES: dict[Sample, _Recipe] = {
 
 def _md5(path: Path) -> str:
     """Return a file's MD5 checksum in hexadecimal."""
-    digest = hashlib.md5()
+    # The publisher's integrity checksum, not a security hash.
+    digest = hashlib.md5(usedforsecurity=False)
     with path.open(mode="rb") as stream:
         while chunk := stream.read(_CHUNK_SIZE):
             digest.update(chunk)
@@ -153,7 +154,8 @@ def download_file(remote: RemoteFile, *, directory: Path) -> Path:
         return target
     directory.mkdir(parents=True, exist_ok=True)
     partial = target.with_name(target.name + _PARTIAL_SUFFIX)
-    digest = hashlib.md5()
+    # The publisher's integrity checksum, not a security hash.
+    digest = hashlib.md5(usedforsecurity=False)
     try:
         with (
             urlopen(
