@@ -151,6 +151,7 @@ dev = [
     "nbstripout>=0.8",
     "array-api-compat>=1.9",
     "array-api-strict>=2.0",
+    "import-linter>=2.17",
 ]
 proofs = [
     "mpmath>=1.3.0",
@@ -189,6 +190,35 @@ constraint-dependencies = [
   "scipy==1.16.1; python_version == '3.14'",
   "array-api-compat==1.9",
 ]
+
+[tool.importlinter]
+root_package = "pypft"
+
+# The methods are peers: neither reaches into the other.
+[[tool.importlinter.contracts]]
+name = "The methods are independent of each other"
+type = "independence"
+modules = ["pypft.bessel_zero", "pypft.prolate"]
+
+# The shared plumbing sits below every method; only the package facade
+# (pypft/__init__.py) imports the methods to re-export them.
+[[tool.importlinter.contracts]]
+name = "Shared modules never import a method"
+type = "forbidden"
+source_modules = [
+  "pypft.acquisition",
+  "pypft.axes",
+  "pypft.backend",
+  "pypft.cache",
+  "pypft.dft",
+  "pypft.dht",
+  "pypft.geometry",
+  "pypft.methods",
+  "pypft.samples",
+  "pypft.utils",
+  "pypft.viz",
+]
+forbidden_modules = ["pypft.bessel_zero", "pypft.prolate"]
 
 [tool.setuptools]
 package-dir = {"" = "src"}

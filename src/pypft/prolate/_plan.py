@@ -74,7 +74,7 @@ from ._build import (
     DEFAULT_BUILD_IMPLEMENTATION,
     BuildImplementation,
 )
-from ._prolates import Prolates, zernike_terms
+from ._prolates import Prolates, prolates, zernike_terms
 from ._zernike import noll_vector
 
 #: A fit whose condition number exceeds this is reported as inadequate: the
@@ -233,8 +233,6 @@ def minimum_spokes(space_bandwidth: float, epsilon: float) -> int:
         reaches ``epsilon``.
 
     """
-    from . import prolates
-
     FloatValidator.type_is_float(value=space_bandwidth)
     FloatValidator.value_is_positive(value=space_bandwidth)
     FloatValidator.type_is_float(value=epsilon)
@@ -379,8 +377,6 @@ def _build_order(order: int, context: _OrderContext) -> _Order | None:
 
     :raises ValueError: If the order has more prolates than rings or image rings.
     """
-    from . import prolates
-
     computed = prolates(order, context.space_bandwidth, epsilon=context.epsilon)
     if computed.size == 0:
         return None
@@ -619,8 +615,6 @@ class ProlatePlan:
         :returns: The orders, and whether the spokes cut harmonics the prolates
             have.
         """
-        from . import prolates
-
         resolved, cap = self._harmonic_cap()
         context = self._context(cap=cap)
         key = self._cache_key()

@@ -23,8 +23,6 @@ from scipy.linalg import eigh_tridiagonal
 from pypft.cache import CACHE_DIRECTORY_VARIABLE
 from pypft.methods import UniformPolarGrid
 from pypft.prolate import (
-    _MU,
-    _PROLATES,
     _ZERNIKE,
     ApplyImplementation,
     BuildImplementation,
@@ -35,7 +33,7 @@ from pypft.prolate import (
     ProlatePlan,
     ZernikeImplementation,
 )
-from pypft.prolate._prolates import zernike_terms
+from pypft.prolate._prolates import _MU, _PROLATES, zernike_terms
 from pypft.prolate._zernike import jacobi_recurrence
 
 ZERNIKE_ORDER = 20
@@ -125,7 +123,7 @@ def _build_plan(
 
 def _clear_prolates() -> None:
     """Empty the in-memory prolate cache, so a build computes every order."""
-    from pypft.prolate import _cached_prolates
+    from pypft.prolate._prolates import _cached_prolates
 
     _cached_prolates.cache_clear()
 

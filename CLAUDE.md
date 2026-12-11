@@ -72,11 +72,13 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
 - Format/lint/type-check: `uv run black src tests benchmarks scripts`,
   `uv run isort src tests benchmarks scripts`, `uv run flake8 src scripts` (only `src` and `scripts` are
   linted — `--extend-select=D1` in `pyproject.toml` enforces missing-docstring checks via
-  `flake8-docstrings`), `uv run pyright`, `uv run vulture src scripts`.
+  `flake8-docstrings`), `uv run pyright`, `uv run lint-imports` (import-linter's
+  `[tool.importlinter]` contracts: the methods are independent of each other, and no shared
+  module imports one; only `pypft/__init__.py` re-exports them), `uv run vulture src scripts`.
 - Run the whole quality gate at once (what CI runs): `./scripts/Invoke-QualityGate.ps1` — fetching
   missing test samples (`python -m pypft.samples --directory tests/samples --cache-directory
   .local_files/samples`), pytest (fast tier), black `--check`, isort `--check-only`, flake8, pyright,
-  vulture, `sphinx-build -W`, `uv build`, in that order, stopping at the first failure. There is no
+  lint-imports, vulture, `sphinx-build -W`, `uv build`, in that order, stopping at the first failure. There is no
   `nbmake` step: the docs build executes every notebook with `nb_execution_raise_on_error = True`. Its
   `cache` mode re-executes only notebooks whose content changed, so after a `src/` change run
   `./scripts/Test-Notebooks.ps1` (standalone; `tests.yml` runs it on every leg) or clear
