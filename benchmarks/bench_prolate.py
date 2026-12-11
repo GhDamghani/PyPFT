@@ -1,9 +1,10 @@
 """pytest-benchmark suite comparing the prolate core's strategies.
 
-Five algorithms, one group each: evaluating the Zernike radial basis, computing
+Six algorithms, one group each: evaluating the Zernike radial basis, computing
 ``mu`` of the tridiagonal eigenvectors, computing the prolates of one order,
 building a plan (cold, without the disk cache, and read back from it), and
-applying a built plan (k-space to image, single sample and batch); the first three
+applying a built plan (k-space to image, single sample and batch), and evaluating
+the model image on a pixel grid; the first three
 timed uncached (``_PROLATES``'s classes directly), at the cardiac data's scale
 ``c = 500`` and the paper's ``c = 40``.
 
@@ -26,6 +27,7 @@ from pypft.prolate import (
     _PROLATES,
     _ZERNIKE,
     ApplyImplementation,
+    ImageImplementation,
     BuildImplementation,
     MuImplementation,
     ProlateAdequacyWarning,
@@ -200,3 +202,35 @@ def test_bench_apply(benchmark, implementation, batch):
     values = rng.standard_normal(size=shape) + 1j * rng.standard_normal(size=shape)
     plan.image_from_kspace(values)  # builds the stacks once, outside the timing
     benchmark(plan.image_from_kspace, values)
+
+
+#: Pixels per side of the image evaluated, over ``[-IMAGE_EXTENT, IMAGE_EXTENT]``
+#: object radii: about ``pi / 4 / IMAGE_EXTENT^2`` of the pixels fall inside the
+#: object disk.
+IMAGE_PIXELS = 256
+IMAGE_EXTENT = 1.0
+
+
+@pytest.mark.parametrize("implementation", list(ImageImplementation))
+def test_bench_evaluate_image(benchmark, implementation):
+    """The model image at every pixel of a square grid, batch of one."""
+    plan = _apply_plan(implementation=ApplyImplementation.STACKED)
+    rng = np.random.default_rng(seed=0)
+    shape = (APPLY_RINGS, APPLY_SPOKES)
+    spectrum = plan.analyze(
+        rng.standard_normal(size=shape) + 1j * rng.standard_normal(size=shape)
+    )
+    side = np.linspace(
+        start=-IMAGE_EXTENT * APPLY_OBJECT_RADIUS,
+        stop=IMAGE_EXTENT * APPLY_OBJECT_RADIUS,
+        num=IMAGE_PIXELS,
+    )
+    x, y = np.meshgrid(side, side)
+    radii, angles = np.hypot(x, y), np.arctan2(y, x)
+    benchmark(
+        plan.evaluate_image,
+        spectrum,
+        radii=radii,
+        angles=angles,
+        implementation=implementation,
+    )
