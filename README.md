@@ -61,13 +61,23 @@ PyPFT is on [PyPI](https://pypi.org/project/PyPFT/) and supports CPython 3.12, 3
 
 ## GPU arrays
 
-The Bessel-zero method's default radial step (`STACKED_KERNEL`) is written against the [array API](https://data-apis.org/array-api/), so it runs on a CuPy or PyTorch array in that library, on that array's own device, and returns an array of the same kind. Install the `gpu` extra next to the array library of your choice; the library itself is never a dependency:
+Applying a plan is written against the [array API](https://data-apis.org/array-api/): the prolate method's default apply strategy (`STACKED`) and the Bessel-zero method's default radial step (`STACKED_KERNEL`) run on a CuPy or PyTorch array in that library, on that array's own device, and return an array of the same kind. Pick the extra for your hardware; each installs the array library too:
+
+| extra    | array library   | installs on                                                              |
+| -------- | --------------- | ------------------------------------------------------------------------ |
+| `cuda12` | `cupy-cuda12x`  | Linux, Windows; NVIDIA GPU, CUDA 12 driver                               |
+| `cuda13` | `cupy-cuda13x`  | Linux, Windows; NVIDIA GPU, CUDA 13 driver                               |
+| `rocm`   | `cupy-rocm-7-0` | Linux, CPython 3.13+; AMD GPU, ROCm 7.0                                  |
+| `torch`  | `torch`         | Linux, Windows, macOS; PyPI's build (CUDA on Linux, CPU elsewhere)       |
+| `gpu`    | none            | anywhere; bring your own array library (e.g. PyTorch from its own index) |
 
 ```bash
-pip install "pypft[gpu]"
+pip install "pypft[cuda12]"
 ```
 
-Plans are still built on the CPU in `float64` NumPy and copied to the device once per grid and device. GPU results match NumPy to rounding error. The angular DFT, the full plan calls, the domain chain and the `HARMONIC_LOOP` implementation stay NumPy only.
+PyPI's PyTorch wheels for Windows and macOS have no CUDA; for a CUDA PyTorch there, install it from [pytorch.org](https://pytorch.org/get-started/locally/) and add `pypft[gpu]`. Apple's MPS device has no `float64`, which the plans need.
+
+Plans are still built on the CPU in `float64` NumPy and copied to the device once per plan and device. GPU results match NumPy to rounding error. The prolate method's `closure` and `evaluate_*`, the Bessel-zero method's full plan calls (its angular DFT), its domain chain and its `HARMONIC_LOOP` implementation stay NumPy only.
 
 ## Quickstart
 

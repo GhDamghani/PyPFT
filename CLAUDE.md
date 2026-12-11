@@ -352,7 +352,12 @@ device. `backend.array_namespace(value)` returns `numpy` itself for a NumPy arra
 and `array-api-compat`'s namespace otherwise; `device` (a hashable `Device`, keyed by
 the native device or, for CuPy's unhashable one, its type and `repr`), `type_is_array`,
 `from_numpy` complete it. `array-api-compat` is the optional `gpu` extra (floor `1.9`, pinned in
-`constraint-dependencies`); without it a non-NumPy array raises
+`constraint-dependencies`); the accelerator extras `cuda12`/`cuda13`/`rocm`/`torch` add
+`pypft[gpu]` plus `cupy-cuda12x`/`cupy-cuda13x`/`cupy-rocm-7-0`/`torch` at per-CPython wheel
+floors (table in `pyproject.toml`; `rocm` only on 3.13+, its wheels need numpy 2), and
+`scripts/Test-ExtrasResolve.ps1` (run by `ci.yml` after the gate and by `publish.yml` before
+the build, ~5 s, `--no-config`) resolves every extra on every supported CPython for Linux,
+Windows and macOS; without it a non-NumPy array raises
 `BackendUnavailableError(ImportError)` naming the extra. Rule inside an apply function:
 `xp.` only, never `np.`, on the input or result. So far only `scaled_hankel`'s
 `STACKED_KERNEL` is written this way (`ARRAY_API_PFT_IMPLEMENTATIONS`): its stack is
