@@ -225,6 +225,49 @@ ground truth for a number. Building that plan takes about 12 s and applying it t
 0.2 s. Use the exact path where exact invertibility and the discrete rules matter, and the prolate
 method to reconstruct uniform polar k-space.
 
+## Prolate: `epsilon` is chosen by the rings, not by the accuracy wanted
+
+`ProlatePlan`'s `epsilon` keeps every prolate with image amplitude $\sqrt\lambda = |c\mu| \ge
+\varepsilon$. Each kept prolate needs radial samples: the fewest rings for a ring-fit condition of at
+most `CONDITION_LIMIT` (10) follow `minimum_rings`'s sampling law,
+$N_{1,\min} \approx \alpha(\varepsilon)\, c / \pi + \beta(\varepsilon)$, with $\alpha$ = 1.48, 2.52, 4.72
+and $\beta$ = 3, 5, 10 at $\varepsilon$ = 1e-3, 1e-6, 1e-12, measured on this package's plans. An
+acquisition fixes the rings and $k_{\max}$, so the one free quantity is the object radius:
+`maximum_space_bandwidth(n_radial, epsilon) / k_max` is the largest object the rings support. On the
+MD-CNN excerpt (208 rings out to $\pi$ rad/pixel) that is 139 px at 1e-3, 81 px at 1e-6 and 42 px at
+1e-12; the body needs about 160 px, which reconstructs at 1e-3 with condition 32.5 and closure 0.095.
+
+So for measured data: fix $R$ from the object, take the smallest `epsilon` whose `minimum_rings` the
+measured rings meet, and stop at the data's own error level (closure, noise), which on MR data gives
+1e-3. `epsilon` is a guarantee (an object inside $r \le R$ puts at most $\sqrt\lambda$ of its norm on a
+dropped prolate), not the typical error, and a smaller one costs more prolates, more rings, a larger
+image grid (`image_radius_factor`: 1.5, 2, 4 times $R$) and a slower plan. Use 1e-6 or smaller only
+with rings to spare (2.5 times Nyquist or more) and clean or synthetic data.
+`notebooks/pp_03_choosing_radius_and_epsilon.ipynb` walks through the recipe.
+
+## Prolate: the PPFT's discrete Hankel transform has rank `K_n`
+
+Each of `ProlatePlan`'s maps is an angular DFT plus one matrix per harmonic, so `image_from_kspace`
+restricted to harmonic $n$ is one matrix $\mathsf H_n = S'_n A_n$ from the $N_1$ rings to the image
+rings: the method's discrete Hankel transform of order $n$. Unlike `pypft.dht`'s square, self-inverse
+`Y^{nN}` kernel, it factors through the $K_n$ prolate coefficients, so its rank is $K_n$: it projects
+the rings onto the model's span before it transforms. It is never formed; the plan stores the ring fits
+and the image synthesis per harmonic (`ApplyImplementation.STACKED` stacks them zero-padded).
+`notebooks/pp_02_prolate_plan.ipynb` builds $\mathsf H_5$ column by column and checks its rank.
+
+## Prolate: the PPFT is not a spoke interpolator
+
+Predicting unmeasured spokes by fitting the kept ones and calling `evaluate_kspace` at the dropped
+angles works, but on measured data a periodic cubic spline along each ring does better: keeping every
+2nd line of the MD-CNN excerpt (196 spokes), the PPFT's relative L2 on the 196 dropped spokes is 0.099
+against the spline's 0.037. The PPFT's angular step is trigonometric interpolation (a DFT over the
+kept spokes, truncated at the harmonics they resolve), so on noise-free data it matches the best
+interpolator; on measured data it adds its closure (0.096 on the kept spokes, mostly at the k-space
+center), because it replaces the kept spokes by their projection onto its span while interpolation
+reproduces them. Past ring ~100 every method is near $\sqrt 2$: those samples are mostly noise. Use
+interpolation to densify spokes; the PPFT's strength is the image, where its support prior keeps
+undersampling errors inside $r \le R$. `notebooks/cmp_01_both_methods.ipynb` measures both.
+
 ## Acquisition: radial lines become pairs of spokes, at uniform angles only
 
 A radial acquisition records k-space along lines through the center; PyPFT's polar layout is spokes from
