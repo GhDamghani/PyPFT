@@ -124,7 +124,7 @@ torch = [
 # The NUFFT method (pypft.nufft). finufft ships py3-none wheels (ctypes, no CPython
 # ABI) for Linux, Windows and macOS, so one floor serves every interpreter: 2.4.0 is
 # the first release that declares its own packaging dependency, which 2.3.x imports
-# without declaring.
+# without declaring. Its Apple-silicon wheels need macOS 14 or newer.
 nufft = [
   "finufft>=2.4.0",
 ]

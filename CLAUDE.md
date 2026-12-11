@@ -365,7 +365,7 @@ the native device or, for CuPy's unhashable one, its type and `repr`), `type_is_
 floors (table in `pyproject.toml`; `rocm` only on 3.13+, its wheels need numpy 2), and
 `scripts/Test-ExtrasResolve.ps1` (run by `ci.yml` after the gate and by `publish.yml` before
 the build, ~5 s, `--no-config`) resolves every extra on every supported CPython for Linux,
-Windows and macOS; without it a non-NumPy array raises
+Windows and macOS 14 (`MACOSX_DEPLOYMENT_TARGET`; finufft has no macOS 13 arm64 wheel); without it a non-NumPy array raises
 `BackendUnavailableError(ImportError)` naming the extra. Rule inside an apply function:
 `xp.` only, never `np.`, on the input or result. So far only `scaled_hankel`'s
 `STACKED_KERNEL` is written this way (`ARRAY_API_PFT_IMPLEMENTATIONS`): its stack is
