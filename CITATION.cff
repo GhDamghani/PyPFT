@@ -106,3 +106,27 @@ references:
     end: 1208
     year: 2021
     doi: 10.1002/mrm.28485
+  - type: article
+    title: "Prolate Spheroidal Wave Functions, Fourier Analysis and Uncertainty - IV: Extensions to Many Dimensions; Generalized Prolate Spheroidal Functions"
+    authors:
+      - family-names: Slepian
+        given-names: D.
+    journal: Bell System Technical Journal
+    volume: 43
+    issue: 6
+    start: 3009
+    end: 3057
+    year: 1964
+    doi: 10.1002/j.1538-7305.1964.tb01037.x
+  - type: article
+    title: "Zernike Polynomials and Atmospheric Turbulence"
+    authors:
+      - family-names: Noll
+        given-names: R. J.
+    journal: Journal of the Optical Society of America
+    volume: 66
+    issue: 3
+    start: 207
+    end: 211
+    year: 1976
+    doi: 10.1364/JOSA.66.000207
