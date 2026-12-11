@@ -4,10 +4,12 @@ The PPFT expands uniform polar k-space in Slepian's generalized prolate spheroid
 functions of the disk. ``ProlatePlan`` is the transform between uniform polar
 k-space and a uniform polar image grid, through the prolate coefficients
 (``ProlateSpectrum``), with the image also in closed form at any point; it applies
-its per-harmonic matrices by a selectable strategy (``ApplyImplementation``). Its
-building blocks are the orthonormal Zernike radial basis (``zernike_radial``) and the
-prolates of one harmonic order (``prolates``), each with selectable strategies
-(``ZernikeImplementation``, ``ProlateImplementation``, ``MuImplementation``).
+its per-harmonic matrices by a selectable strategy (``ApplyImplementation``) and
+builds them by another (``BuildImplementation``), keeping large plans in the disk
+cache (``pypft.cache``). Its building blocks are the orthonormal Zernike radial basis
+(``zernike_radial``) and the prolates of one harmonic order (``prolates``), each with
+selectable strategies (``ZernikeImplementation``, ``ProlateImplementation``,
+``MuImplementation``).
 """
 
 from enum import Enum, auto
@@ -23,6 +25,7 @@ from pypft.utils.validators import (
 )
 
 from ._apply import DEFAULT_APPLY_IMPLEMENTATION, ApplyImplementation
+from ._build import DEFAULT_BUILD_IMPLEMENTATION, BuildImplementation
 from ._plan import (
     CONDITION_LIMIT,
     AngularTruncationWarning,
@@ -49,6 +52,7 @@ from ._zernike import BaseZernike, NaiveZernike, RecurrenceZernike, noll_vector
 __all__ = [
     "CONDITION_LIMIT",
     "DEFAULT_APPLY_IMPLEMENTATION",
+    "DEFAULT_BUILD_IMPLEMENTATION",
     "DEFAULT_EPSILON",
     "DEFAULT_PROLATE_IMPLEMENTATION",
     "DEFAULT_MU_IMPLEMENTATION",
@@ -56,6 +60,7 @@ __all__ = [
     "PROLATE_CACHE_MAXSIZE",
     "AngularTruncationWarning",
     "ApplyImplementation",
+    "BuildImplementation",
     "ProlateImplementation",
     "MuImplementation",
     "ProlateAdequacyWarning",

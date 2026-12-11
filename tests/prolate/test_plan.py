@@ -235,6 +235,8 @@ def test_from_kspace_uses_the_samples_grid():
         {"n_max": 2.0},
         {"image_grid": (10, 31)},
         {"implementation": "STACKED"},
+        {"build": "THREADED"},
+        {"cache": 1},
     ],
 )
 def test_plan_rejects_wrong_types(kwargs):

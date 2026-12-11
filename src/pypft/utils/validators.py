@@ -91,6 +91,24 @@ from matplotlib.figure import Figure
 # ========================================================================================
 
 
+class BoolValidator:
+    """Validate boolean (``bool``) values."""
+
+    @staticmethod
+    def type_is_bool(value: bool) -> None:
+        """Type-validator for bool.
+
+        :param value: The value to be validated.
+        :type value: bool
+        :raises TypeError: If the value is not a bool.
+
+        """
+        if not isinstance(value, bool):
+            raise TypeError(
+                f"value must be {bool.__name__}, got {type(value).__name__}"
+            )
+
+
 class IntValidator:
     """Validate integer (``int``) values."""
 
