@@ -418,7 +418,7 @@ TYPE_3 = 3
 #: points (``1``). A polar trajectory crowds its points near the k-space center,
 #: where the default shared-memory method (``2``) contends: type 1 from a
 #: 128-ring x 128-spoke trajectory onto 128 x 128 modes, batch 8, ``eps=1e-12``,
-#: takes 2.0 ms with ``1`` against ``2``'s 5.5 ms on an RTX 5060 Ti.
+#: ``1`` > ``2`` by ~2.7×.
 CUFINUFFT_GPU_METHOD = 1
 
 #: ``cufinufft`` plans kept, each with its points on its device.

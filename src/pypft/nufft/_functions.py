@@ -38,15 +38,13 @@ _IMPLEMENTATIONS: dict[NufftImplementation, type[BaseNufft]] = {
 
 DEFAULT_NUFFT_IMPLEMENTATION = NufftImplementation.FINUFFT
 """Picked by ``benchmarks/run_nufft_benchmarks.py`` at ``DEFAULT_TOLERANCE``, on a
-128 x 128 image and a 128-ring x 128-spoke uniform polar trajectory: the forward
-operator takes 6.0 ms with ``FINUFFT`` against ``NAIVE``'s 6.4 s, the adjoint 6.4 ms
-against 7.1 s, a batch of 8 9.4 ms against 6.4 s, and the exponential sum at 16384
-scattered points 7.4 ms against 7.0 s. ``NAIVE`` is the exact reference.
+128 x 128 image and a 128-ring x 128-spoke uniform polar trajectory: ``FINUFFT`` >
+``NAIVE`` by ~1000× for the forward operator, the adjoint, a batch of 8 and the
+exponential sum at 16384 scattered points. ``NAIVE`` is the exact reference.
 
-``CUFINUFFT`` is faster still on an RTX 5060 Ti (a batch of 8 in a CuPy array: the
-forward operator 2.0 ms, the adjoint 3.4 ms, 10 least-squares iterations 48 ms,
-against ``FINUFFT``'s 9.7 ms, 10.6 ms and 236 ms; PyTorch within 10% of CuPy; from
-NumPy, through the copies, 3.8 ms, 4.3 ms and 112 ms), but needs ``cufinufft``, the
+``CUFINUFFT`` > ``FINUFFT`` (a batch of 8 in a CuPy array: forward ~5×, adjoint
+~3×, 10 least-squares iterations ~5×; PyTorch ≈ CuPy; from NumPy, through the
+copies, ~2.5×, ~2.5× and ~2×), but needs ``cufinufft``, the
 CUDA 12 runtime and a GPU, so it is never the default."""
 
 DEFAULT_TOLERANCE = 1e-12

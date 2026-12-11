@@ -367,8 +367,8 @@ _MU: dict[MuImplementation, type[BaseMu]] = {
 
 DEFAULT_PROLATE_IMPLEMENTATION = ProlateImplementation.TRIDIAGONAL
 """The only strategy accurate for every prolate kept, and the fastest: order 10 at
-``c = 40`` takes 1.4 ms against ``NAIVE``'s 52 ms (``c = 500``: 18 ms, which
-``NAIVE``'s fixed nodes do not resolve). ``NAIVE`` (Nystrom) loses the prolates
+``c = 40``, ``TRIDIAGONAL`` > ``NAIVE`` by ~37× (``NAIVE``'s fixed nodes do not
+resolve ``c = 500``). ``NAIVE`` (Nystrom) loses the prolates
 whose ``|c mu|`` nears rounding, and its eigenvectors are not unique where
 concentrations agree to rounding (``c = 40``, ``n = 0``); it is the reference."""
 
@@ -378,9 +378,9 @@ DEFAULT_MU_IMPLEMENTATION = MuImplementation.NAIVE
 ``ORIGIN_RATIO`` loses accuracy at high order: ``|c mu|`` is off by up to 4.6e-7
 at ``n = 30, c = 40`` against the Nystrom reference, depending on the platform's
 BLAS, where the least-squares ratio agrees to 2.8e-14, because the ``x^n``
-coefficient of ``phi`` is an alternating sum of growing binomials. It is 50-130
-times faster (order 10: 24 us vs 1.2 ms at ``c = 40``, 0.11 ms vs 15 ms at
-``c = 500``), a small share of computing the prolates."""
+coefficient of ``phi`` is an alternating sum of growing binomials.
+``ORIGIN_RATIO`` > ``NAIVE`` by ~50-130× (order 10, ``c = 40`` to ``500``), a small
+share of computing the prolates."""
 
 
 @lru_cache(maxsize=PROLATE_CACHE_MAXSIZE)

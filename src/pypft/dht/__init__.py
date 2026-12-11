@@ -46,14 +46,13 @@ DEFAULT_IMPLEMENTATION: DHTImplementation = DHTImplementation.CACHED_BESSEL
 Hardcoded to the fastest *numerically sound* implementation found by
 ``.local_files/benchmarks/run_dht_benchmarks.py``: for repeated forward calls at a
 fixed order/size (the realistic usage pattern, e.g. many radial lines sharing one
-discretization), ``CACHED_BESSEL`` is ~3000x faster than ``NAIVE``. See
+discretization), ``CACHED_BESSEL`` > ``NAIVE`` by ~3000×. See
 ``DESIGN_NOTES.md``, "DHT: the kernel's Bessel values must be computed directly,
 never via order recurrence," for why the kernel is never built via Bessel-order
 recurrence. ``VECTORIZED`` remains slower than plain BLAS matmul at every
 benchmarked size, including the batched ``(radial, angular, batch)`` regime
-PyPFT's own transform pipeline actually exercises (measured ~9.1ms vs.
-``CACHED_BESSEL``'s ~1.7ms and even ``NAIVE``'s ~1.6ms at a representative batch
-size -- see ``.local_files/benchmarks/results/`` for the numbers), inheriting
+PyPFT's own transform pipeline actually exercises (``NAIVE`` ≈ ``CACHED_BESSEL`` >
+``VECTORIZED`` by ~5× at a representative batch size), inheriting
 ``CACHED_BESSEL``'s kernel. It is kept regardless: a benchmark result
 this poor is a *suggestion* to remove the implementation, raised to the
 developer, not grounds to delete it unilaterally.

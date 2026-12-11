@@ -30,7 +30,7 @@ SAMPLE_PATH = (
 )
 OBJECT_RADIUS = 160.0
 EPSILON = 1e-3
-#: Seconds the whole path may take on a CI runner (measured ~2 s on 16 threads).
+#: Seconds the whole path may take on a CI runner, far above a local run.
 TIME_LIMIT = 60.0
 
 

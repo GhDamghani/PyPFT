@@ -44,10 +44,9 @@ DEFAULT_IMPLEMENTATION: DFTImplementation = DFTImplementation.NUMPY
 Hardcoded to the fastest implementation found by
 ``benchmarks/run_dft_benchmarks.py`` for repeated forward calls at a fixed
 size (the realistic usage pattern: one angular DFT per radial line, many
-lines sharing one size) -- ``NUMPY`` at ~11.7us vs. ``SCIPY``'s ~12.1us,
-essentially tied. ``SCIPY`` wins by a wide margin (~33%) on a batched,
-non-trailing-axis input instead (~2.8ms vs. ~4.2ms at a (32, 128, 64) shape),
-but that is not the scenario this default is chosen for -- see
+lines sharing one size) -- ``NUMPY`` ≈ ``SCIPY``, essentially tied. ``SCIPY`` >
+``NUMPY`` by ~1.5× on a batched, non-trailing-axis input instead (a (32, 128, 64)
+shape), but that is not the scenario this default is chosen for -- see
 ``benchmarks/bench_dft.py``'s ``test_bench_forward_batched``. See
 ``DESIGN_NOTES.md``, "DFT: ``SCIPY_WORKERS`` is not offered as a separate
 strategy," for why there is no ``workers=-1`` implementation, and
