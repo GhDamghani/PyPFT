@@ -331,6 +331,23 @@ only the truncation decision); `build` and
   it; 2.5x faster on 256^2 pixels, agree to 1e-13). Tests: `tests/prolate/test_plan.py` (~1.4 s; every exact property over every
   strategy, analytic Gaussian, compact projection, energies, rotation, brute-force oracle fixture).
 
+## Architecture: the NUFFT method (`src/pypft/nufft/`)
+
+So far the operator only (no plan yet): `A f (k_j) = h^2 sum_q f(x_q) exp(-i k_j . x_q)` from a
+`PixelGrid` image to a `PolarSampleLayout`'s points (`kspace_points`: `r cos a`, `r sin a`, `y`
+down the rows). `nufft_forward` (`A`), `nufft_adjoint` (`A^H`, with the `h^2`) and
+`nufft_exponential_sum` (`sum_j c_j exp(+i k_j . x)` at any points, no `h^2`), each
+`(rows, cols[, batch])`/`(radial, angular[, batch])`, float32/real promoted to `complex128`.
+`NufftImplementation`: `NAIVE` (chunked direct sums, exact, ~7 s at 128^2 x 128^2) and `FINUFFT`
+(default, ~6 ms; types 2/1/3; modes are pixel indices, so frequencies become `k h` folded into
+`[-pi, pi)`, an odd size's half-pixel offset is a per-point phase, finufft's first dimension
+is rows; batch = `n_trans`; `NufftUnavailableError(ImportError)` names the `nufft` extra).
+`tolerance` bounds the distance to the discrete sum, not to the continuous transform. Tests:
+`tests/nufft/test_operator.py` against `tests/oracles/nudft.py`'s dense matrix (even and odd
+grids, frequencies past the pixel Nyquist), adjointness, linearity, batches, an off-center
+Gaussian; benchmark `benchmarks/bench_nufft.py`/`run_nufft_benchmarks.py`. Import-linter
+treats it as a third independent method.
+
 ## Architecture: the disk cache (`src/pypft/cache.py`)
 
 Parameter-determined arrays are stored as `.npz` (`allow_pickle=False`) under
