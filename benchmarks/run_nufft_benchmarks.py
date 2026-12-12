@@ -14,6 +14,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from _environment import environment_lines
+
 BENCH_DIR = Path(__file__).resolve().parent
 REPO_ROOT = BENCH_DIR.parent
 RESULTS_DIR = REPO_ROOT / ".local_files" / "benchmarks" / "results"
@@ -62,6 +64,7 @@ def main() -> None:
 
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%SZ")
     report_lines = [f"# NUFFT benchmark results ({timestamp})", ""]
+    report_lines.extend(environment_lines())
     for group_name, group_benchmarks in groups.items():
         report_lines.append(f"## {group_name}")
         report_lines.append("")

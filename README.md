@@ -89,6 +89,10 @@ PyPI's PyTorch wheels for Windows and macOS have no CUDA; for a CUDA PyTorch the
 
 Plans are still built on the CPU in `float64` NumPy and copied to the device once per plan and device. GPU results match NumPy to rounding error. The prolate method's `closure` and `evaluate_*`, the Bessel-zero method's full plan calls (its angular DFT), its domain chain and its `HARMONIC_LOOP` implementation stay NumPy only.
 
+## Performance
+
+Timings of every strategy (DHT, angular DFT, Bessel-zero PFT, prolate build and apply, NUFFT, and CuPy/PyTorch on the GPU), with the machine and library versions they were measured on, are in [`docs/performance.rst`](https://github.com/GhDamghani/PyPFT/blob/main/docs/performance.rst) ([rendered in the documentation](https://pypft.readthedocs.io/en/latest/performance.html)). Regenerate them with `benchmarks/run_*_benchmarks.py`.
+
 ## Quickstart
 
 The Bessel-zero method:
