@@ -68,7 +68,7 @@ Applying a plan is written against the [array API](https://data-apis.org/array-a
 | -------- | --------------- | ------------------------------------------------------------------------ |
 | `cuda12` | `cupy-cuda12x`  | Linux, Windows; NVIDIA GPU, CUDA 12 driver                               |
 | `cuda13` | `cupy-cuda13x`  | Linux, Windows; NVIDIA GPU, CUDA 13 driver                               |
-| `rocm`   | `cupy-rocm-7-0` | Linux, CPython 3.13+; AMD GPU, ROCm 7.0                                  |
+| `rocm`   | `cupy-rocm-7-0` | Linux, CPython 3.13+; AMD GPU, ROCm 7.0; experimental, untested on a GPU |
 | `torch`  | `torch`         | Linux, Windows, macOS; PyPI's build (CUDA on Linux, CPU elsewhere)       |
 | `gpu`    | none            | anywhere; bring your own array library (e.g. PyTorch from its own index) |
 

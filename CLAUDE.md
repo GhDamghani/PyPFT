@@ -407,7 +407,8 @@ the native device or, for CuPy's unhashable one, its type and `repr`), `type_is_
 `from_numpy` complete it. `array-api-compat` is the optional `gpu` extra (floor `1.9`, pinned in
 `constraint-dependencies`); the accelerator extras `cuda12`/`cuda13`/`rocm`/`torch` add
 `pypft[gpu]` plus `cupy-cuda12x`/`cupy-cuda13x`/`cupy-rocm-7-0`/`torch` at per-CPython wheel
-floors (table in `pyproject.toml`; `rocm` only on 3.13+, its wheels need numpy 2), and
+floors (table in `pyproject.toml`; `rocm` only on 3.13+, its wheels need numpy 2, and
+experimental: never run on an AMD GPU), and
 `scripts/Test-ExtrasResolve.ps1` (run by `ci.yml` after the gate and by `publish.yml` before
 the build, ~5 s, `--no-config`) resolves every extra on every supported CPython for Linux,
 Windows and macOS 14 (`MACOSX_DEPLOYMENT_TARGET`; finufft has no macOS 13 arm64 wheel); without it a non-NumPy array raises
