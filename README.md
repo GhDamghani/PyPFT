@@ -58,7 +58,16 @@ Each step of the Bessel-zero method can be called on its own, and typed signal o
 pip install pypft
 ```
 
-PyPFT is on [PyPI](https://pypi.org/project/PyPFT/) and supports CPython 3.12, 3.13 and 3.14 on Windows, macOS and Linux.
+PyPFT is on [PyPI](https://pypi.org/project/PyPFT/) and supports CPython 3.12, 3.13 and 3.14 on Windows, macOS and Linux. The Bessel-zero and prolate methods need nothing more; the NUFFT method needs the `nufft` extra, and GPU arrays one of the extras below:
+
+```bash
+pip install "pypft[nufft]"
+```
+
+| extra                                      | adds                                               |
+| ------------------------------------------ | -------------------------------------------------- |
+| `nufft`                                    | `finufft`, the NUFFT method's CPU strategy         |
+| `cuda12`, `cuda13`, `rocm`, `torch`, `gpu` | an array library for GPU arrays (see "GPU arrays") |
 
 ## GPU arrays
 
@@ -107,26 +116,25 @@ The prolate method, on uniform polar k-space:
 
 ```python
 import numpy as np
-from pypft.methods import UniformPolarGrid
-from pypft.prolate import ProlatePlan
+import pypft
 
 # 64 rings by 128 spokes of a Gaussian's k-space, out to 8 radians per unit
-layout = UniformPolarGrid(n_radial=64, n_angular=128, radius=8.0)
+layout = pypft.UniformPolarGrid(n_radial=64, n_angular=128, radius=8.0)
 F = 2 * np.pi * np.exp(-(layout.radii**2) / 2) + 0j
 
 # A plan for an object within R = 9, then the image on the plan's image grid
-plan = ProlatePlan(kspace_layout=layout, object_radius=9.0, epsilon=1e-6, n_max=63)
+plan = pypft.ProlatePlan(
+    kspace_layout=layout, object_radius=9.0, epsilon=1e-6, n_max=63
+)
 f = plan.image_from_kspace(values=F)
 ```
 
 The NUFFT method, on the same samples, to a pixel image (needs the `nufft` extra):
 
 ```python
-from pypft.methods import PixelGrid
-from pypft.nufft import NufftPlan
-
 # 120 by 120 pixels of 0.1 units, the density-compensated inverse
-plan = NufftPlan(kspace_layout=layout, image_grid=PixelGrid(height=120, width=120, pixel_size=0.1))
+image_grid = pypft.PixelGrid(height=120, width=120, pixel_size=0.1)
+plan = pypft.NufftPlan(kspace_layout=layout, image_grid=image_grid)
 f = plan.image_from_kspace(values=F)
 ```
 
@@ -162,6 +170,11 @@ To cite PyPFT itself, use [`CITATION.cff`](https://github.com/GhDamghani/PyPFT/b
 - Baddour, N. (2019). The Discrete Hankel Transform. In *Fourier Transforms - Century of Digitalization and Increasing Expectations*. IntechOpen. <https://doi.org/10.5772/intechopen.84399>
 - Baddour, N. (2019). Discrete Two-Dimensional Fourier Transform in Polar Coordinates Part I: Theory and Operational Rules. *Mathematics*, 7(8), 698. <https://doi.org/10.3390/math7080698>
 - Yao, X., & Baddour, N. (2020). Discrete Two-Dimensional Fourier Transform in Polar Coordinates Part II: Numerical Computation and Approximation of the Continuous Transform. *PeerJ Computer Science*, 6, e257. <https://doi.org/10.7717/peerj-cs.257>
+
+The prolate method follows Slepian's generalized prolate functions and Noll's Zernike-Bessel identity:
+
+- Slepian, D. (1964). Prolate Spheroidal Wave Functions, Fourier Analysis and Uncertainty - IV: Extensions to Many Dimensions; Generalized Prolate Spheroidal Functions. *Bell System Technical Journal*, 43(6), 3009-3057. <https://doi.org/10.1002/j.1538-7305.1964.tb01037.x>
+- Noll, R. J. (1976). Zernike Polynomials and Atmospheric Turbulence. *Journal of the Optical Society of America*, 66(3), 207-211. <https://doi.org/10.1364/JOSA.66.000207>
 
 The NUFFT method uses finufft and cufinufft, and Pipe and Menon's density compensation:
 
