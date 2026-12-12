@@ -285,7 +285,7 @@ Tests mirror it under `tests/bessel_zero/`.
 ## Architecture: the prolate method (`src/pypft/prolate/`)
 
 The PPFT (white paper `.local_files/prolate_pft/`, App. B the implementer's brief). Building
-blocks: `zernike_radial` (`ZernikeImplementation`), `prolates(order, space_bandwidth, *, epsilon,
+blocks: `zernike_radial` (private `_ZernikeImplementation`), `prolates(order, space_bandwidth, *, epsilon,
 implementation, mu)` -> `Prolates` (`ProlateImplementation`: `NAIVE` Nystrom reference,
 `TRIDIAGONAL` default; `MuImplementation`), cached by every argument. `ProlatePlan(kspace_layout:
 UniformPolarGrid, *, object_radius, epsilon, n_max=None, image_grid=None, implementation)`
