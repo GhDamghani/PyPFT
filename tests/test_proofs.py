@@ -54,22 +54,14 @@ def test_claim_names_are_unique_and_name_their_functions() -> None:
         assert item.name.split("/")[0] == item.equation
 
 
-def test_every_claim_has_a_statement_and_a_paper_location() -> None:
+def test_every_claim_has_a_statement() -> None:
     for item in ALL_CLAIMS:
         assert item.statement
         assert item.check.__doc__ is not None
-        if not item.control:
-            assert f"Eq. ``<<{item.equation}>>``" in item.check.__doc__
 
 
-def test_claim_modules_follow_the_paper_order() -> None:
-    for module in run_proofs.claim_modules():
-        sections = [
-            tuple(int(part) for part in item.section.split("."))
-            for item in registry.CLAIMS
-            if item.check.__module__ == module
-        ]
-        assert sections == sorted(sections), module
+def test_every_claim_module_is_run() -> None:
+    assert sorted(run_proofs.CLAIM_MODULES) == run_proofs.claim_modules()
 
 
 def test_every_numerical_test_exists() -> None:
@@ -86,9 +78,7 @@ def test_registry_refuses_a_misnamed_or_duplicate_claim() -> None:
         return True
 
     with pytest.raises(ValueError, match="must be named"):
-        registry.claim(
-            name="other", equation="other", section="1.1", style=Style.SYMBOLIC
-        )(misnamed)
+        registry.claim(name="other", equation="other", style=Style.SYMBOLIC)(misnamed)
     taken = ALL_CLAIMS[0]
 
     def duplicate() -> bool:
@@ -100,7 +90,6 @@ def test_registry_refuses_a_misnamed_or_duplicate_claim() -> None:
         registry.claim(
             name=taken.name,
             equation=taken.equation,
-            section=taken.section,
             style=taken.style,
         )(duplicate)
 

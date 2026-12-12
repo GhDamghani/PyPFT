@@ -12,47 +12,47 @@ uv run --group proofs python proofs/run_proofs.py
 
 `--fast` runs only the claims tagged `fast`, which `tests/test_proofs.py` also runs
 under pytest when the `proofs` group is installed. CI runs neither: the proofs certify
-fixed identities of the paper and are run by hand. `--name PATTERN` runs the claims
+fixed identities and are run by hand. `--name PATTERN` runs the claims
 whose name matches an `fnmatch` pattern (`--name "noll/*"`), `--list` lists the claims
 without running them, and `--markdown` prints the table below. One line is printed per
 claim, and the exit status is non-zero if any claim fails or any control passes.
 
 ## Layout
 
-The claim modules follow the paper, one per group of sections, claims in paper order
-and each control directly after the claim it shadows:
+There are four claim modules, one per topic, run in the order of `run_proofs.py`'s
+`CLAIM_MODULES`; each control sits directly after the claim it shadows:
 
-- `claims_bessel.py`: §1-§2, Bessel functions, Jacobi-Anger, the Hankel transform and
+- `claims_bessel.py`: Bessel functions, Jacobi-Anger, the Hankel transform and
   the harmonic transform's phases;
-- `claims_function_space.py`: §3, the image of a prolate, the Shannon count, double
+- `claims_function_space.py`: the image of a prolate, the Shannon count, double
   orthogonality and the coefficient bound;
-- `claims_prolates.py`: §4-§5, Slepian's operator, the Zernike radial functions, the
+- `claims_prolates.py`: Slepian's operator, the Zernike radial functions, the
   tridiagonal matrix, Noll's identity and the compact projection;
-- `claims_discrete.py`: §12, the discrete maps, energy, symmetries, the shift and its
+- `claims_discrete.py`: the discrete maps, energy, symmetries, the shift and its
   coupling, noise and singular values.
 
 `sympy_helpers.py` holds what they share (Bessel power series, constant terms, the
 plane wave, the Zernike functions); `registry.py` the `Claim` record; `run_proofs.py`
-imports every `claims_*.py` it finds.
+imports them; `tests/test_proofs.py` checks that every `claims_*.py` is
+listed.
 
 ## What a claim is
 
-`registry.py`'s `@claim(name=..., equation=..., section=..., style=..., scope=...,
-control=..., fast=..., tested_by=...)` registers a function returning `True` when its
+`registry.py`'s `@claim(name=..., equation=..., style=..., scope=..., control=...,
+fast=..., tested_by=...)` registers a function returning `True` when its
 identity holds.
 
-- `equation` is the paper's key for the identity (`<<key>>`), unchanged; `section` is
-  the paper section. Equation numbers are read from an optional `equations.json`
-  (`{key: number}`) next to `run_proofs.py`, written by the paper's build; without it
-  each claim is labeled by its key.
+- `equation` is the identity's stable key. Display numbers are read from an optional
+  `equations.json` (`{key: number}`) next to `run_proofs.py`; without it each claim
+  is labeled by its key.
 - `name` is unique: the key alone when one claim proves it, `<key>/<variant>` when
   several do (`noll/m0`, `noll/general`), and `<name>/control` for a control. The
   function is named after it, `/` becoming `__` and `-` becoming `_`
   (`noll__m0`, `kernel_operator_reduced__control`), and the registry refuses any
   other name. Test ids, the runner's output and the table use `name`.
 - The function's docstring states the identity: its first paragraph in words (the
-  claim's `statement`), a `.. math::` block in the paper's §0 notation, a "Proof."
-  paragraph saying how it is proved, and the paper location.
+  claim's `statement`), a `.. math::` block with the formula and a "Proof."
+  paragraph saying how it is proved.
 - `scope` is the finite range or truncation the proof covers, empty when it is fully
   symbolic; `tested_by` names the tests under `tests/` that check the same identity
   numerically on the implementation.
@@ -87,46 +87,46 @@ last column names the tests under `tests/` that check the same identity numerica
 `—` where none does (the shift and its coupling need operations the package does not
 offer).
 
-| name                              | key                          | section | module                     | style               | tier    | numerical test                                                                                          |
-| --------------------------------- | ---------------------------- | ------- | -------------------------- | ------------------- | ------- | ------------------------------------------------------------------------------------------------------- |
-| `bessel`                          | `bessel`                     | 1.2     | `claims_bessel.py`         | term by term        | fast    | `dht/test_kernel_properties.py::test_negative_order_kernel_relates_by_sign`                             |
-| `bessel/control`                  | `bessel`                     | 1.2     | `claims_bessel.py`         | term by term        | control | —                                                                                                       |
-| `bessel-series`                   | `bessel-series`              | 1.2     | `claims_bessel.py`         | term by term        | fast    | —                                                                                                       |
-| `bessel-recurrence`               | `bessel-recurrence`          | 1.2     | `claims_bessel.py`         | term by term        | fast    | —                                                                                                       |
-| `jacobi-anger`                    | `jacobi-anger`               | 1.3     | `claims_bessel.py`         | term by term        | fast    | —                                                                                                       |
-| `hankel`                          | `hankel`                     | 1.4     | `claims_bessel.py`         | term by term        | fast    | `prolate/test_plan.py::test_gaussian_image_from_uniform_kspace`                                         |
-| `hankel/control`                  | `hankel`                     | 1.4     | `claims_bessel.py`         | term by term        | control | —                                                                                                       |
-| `hankel-inverse`                  | `hankel-inverse`             | 1.4     | `claims_bessel.py`         | symbolic            | fast    | —                                                                                                       |
-| `hankel-parseval`                 | `hankel-parseval`            | 1.4     | `claims_bessel.py`         | symbolic            | fast    | —                                                                                                       |
-| `harmonic-transform`              | `harmonic-transform`         | 2.1     | `claims_bessel.py`         | term by term        | full    | —                                                                                                       |
-| `abs-order`                       | `abs-order`                  | 2.1     | `claims_bessel.py`         | exact, finite range | fast    | `prolate/test_zernike.py::test_zernike_radial_uses_the_absolute_order`                                  |
-| `image-in-h`                      | `image-in-h`                 | 3.4     | `claims_function_space.py` | term by term        | full    | `prolate/test_plan.py::test_closed_form_image_matches_brute_force_quadrature`                           |
-| `shannon`                         | `shannon`                    | 3.5     | `claims_function_space.py` | symbolic            | fast    | `prolate/test_prolates.py::test_concentrations_sum_to_shannons_count`                                   |
-| `shannon-derivation`              | `shannon-derivation`         | 3.5     | `claims_function_space.py` | symbolic            | fast    | `prolate/test_prolates.py::test_prolate_count_is_the_zero_count_plus_a_margin`                          |
-| `double-orthogonality-plane`      | `double-orthogonality-plane` | 3.6     | `claims_function_space.py` | exact, finite range | full    | `prolate/test_properties.py::test_image_energy_on_the_plane_is_the_coefficients_energy`                 |
-| `double-orthogonality-disk`       | `double-orthogonality-disk`  | 3.6     | `claims_function_space.py` | symbolic            | fast    | `prolate/test_prolates.py::test_prolate_images_are_orthogonal_on_the_object_with_concentration_weights` |
-| `coefficient-bound`               | `coefficient-bound`          | 3.7     | `claims_function_space.py` | symbolic            | fast    | `prolate/test_properties.py::test_coefficients_obey_the_concentration_bound`                            |
-| `kernel-operator-reduced`         | `kernel-operator-reduced`    | 4.2     | `claims_prolates.py`       | symbolic            | fast    | `prolate/test_prolates.py::test_prolates_solve_the_eigen_equation`                                      |
-| `kernel-operator-reduced/control` | `kernel-operator-reduced`    | 4.2     | `claims_prolates.py`       | symbolic            | control | —                                                                                                       |
-| `zernike-orthonormal`             | `zernike-orthonormal`        | 4.3     | `claims_prolates.py`       | exact, finite range | fast    | `prolate/test_zernike.py::test_zernike_radial_is_orthonormal`                                           |
-| `zernike-eigenvalue`              | `zernike-eigenvalue`         | 4.3     | `claims_prolates.py`       | exact, finite range | fast    | —                                                                                                       |
-| `zernike-recurrence`              | `zernike-recurrence`         | 4.3     | `claims_prolates.py`       | exact, finite range | fast    | `prolate/test_zernike.py::test_zernike_strategies_agree`                                                |
-| `zernike-recurrence/control`      | `zernike-recurrence`         | 4.3     | `claims_prolates.py`       | exact, finite range | control | —                                                                                                       |
-| `tridiagonal-action`              | `tridiagonal-action`         | 4.4     | `claims_prolates.py`       | exact, finite range | fast    | `prolate/test_prolates.py::test_prolate_strategies_agree`                                               |
-| `noll/m0`                         | `noll`                       | 4.5     | `claims_prolates.py`       | term by term        | full    | `prolate/test_zernike.py::test_noll_identity`                                                           |
-| `noll/general`                    | `noll`                       | 4.5     | `claims_prolates.py`       | term by term        | full    | `prolate/test_zernike.py::test_noll_identity`                                                           |
-| `compact-projection`              | `compact-projection`         | 5.8     | `claims_prolates.py`       | term by term        | fast    | `prolate/test_plan.py::test_compact_projection_gives_the_coefficients`                                  |
-| `compact-projection/control`      | `compact-projection`         | 5.8     | `claims_prolates.py`       | term by term        | control | —                                                                                                       |
-| `analysis-inverts-synthesis`      | `analysis-inverts-synthesis` | 12.1    | `claims_discrete.py`       | symbolic sizes      | fast    | `prolate/test_plan.py::test_analysis_inverts_synthesis`                                                 |
-| `projection-idempotent`           | `projection-idempotent`      | 12.1    | `claims_discrete.py`       | symbolic sizes      | fast    | `prolate/test_plan.py::test_projection_is_idempotent_and_self_adjoint`                                  |
-| `projection-selfadjoint`          | `projection-selfadjoint`     | 12.1    | `claims_discrete.py`       | symbolic sizes      | fast    | `prolate/test_plan.py::test_projection_is_idempotent_and_self_adjoint`                                  |
-| `continuous-parseval`             | `continuous-parseval`        | 12.2    | `claims_discrete.py`       | exact, finite range | fast    | `prolate/test_plan.py::test_kspace_energy_is_the_coefficients_energy`                                   |
-| `rotation`                        | `rotation`                   | 12.3    | `claims_discrete.py`       | term by term        | fast    | `prolate/test_plan.py::test_rotating_the_spokes_rotates_the_image`                                      |
-| `real-symmetry`                   | `real-symmetry`              | 12.3    | `claims_discrete.py`       | term by term        | fast    | `prolate/test_plan.py::test_real_image_has_twisted_conjugate_coefficients`                              |
-| `shift`                           | `shift`                      | 12.4    | `claims_discrete.py`       | term by term        | full    | —                                                                                                       |
-| `shift/control`                   | `shift`                      | 12.4    | `claims_discrete.py`       | term by term        | control | —                                                                                                       |
-| `shift-coupling`                  | `shift-coupling`             | 12.4    | `claims_discrete.py`       | term by term        | full    | —                                                                                                       |
-| `singular-values`                 | `singular-values`            | 12.5    | `claims_discrete.py`       | symbolic            | fast    | `prolate/test_prolates.py::test_singular_values_match_the_stored_nystrom_reference`                     |
-| `noise-closure/expectation`       | `noise-closure`              | 12.5    | `claims_discrete.py`       | generic matrix      | fast    | `prolate/test_properties.py::test_projection_has_trace_d_and_the_noise_closure_norm`                    |
-| `noise-closure/trace`             | `noise-closure`              | 12.5    | `claims_discrete.py`       | symbolic sizes      | fast    | `prolate/test_properties.py::test_projection_has_trace_d_and_the_noise_closure_norm`                    |
-| `noise-covariance`                | `noise-covariance`           | 12.5    | `claims_discrete.py`       | exact, finite range | fast    | `prolate/test_properties.py::test_noise_covariance_of_the_coefficients`                                 |
+| name                              | key                          | module                     | style               | tier    | numerical test                                                                                          |
+| --------------------------------- | ---------------------------- | -------------------------- | ------------------- | ------- | ------------------------------------------------------------------------------------------------------- |
+| `bessel`                          | `bessel`                     | `claims_bessel.py`         | term by term        | fast    | `dht/test_kernel_properties.py::test_negative_order_kernel_relates_by_sign`                             |
+| `bessel/control`                  | `bessel`                     | `claims_bessel.py`         | term by term        | control | —                                                                                                       |
+| `bessel-series`                   | `bessel-series`              | `claims_bessel.py`         | term by term        | fast    | —                                                                                                       |
+| `bessel-recurrence`               | `bessel-recurrence`          | `claims_bessel.py`         | term by term        | fast    | —                                                                                                       |
+| `jacobi-anger`                    | `jacobi-anger`               | `claims_bessel.py`         | term by term        | fast    | —                                                                                                       |
+| `hankel`                          | `hankel`                     | `claims_bessel.py`         | term by term        | fast    | `prolate/test_plan.py::test_gaussian_image_from_uniform_kspace`                                         |
+| `hankel/control`                  | `hankel`                     | `claims_bessel.py`         | term by term        | control | —                                                                                                       |
+| `hankel-inverse`                  | `hankel-inverse`             | `claims_bessel.py`         | symbolic            | fast    | —                                                                                                       |
+| `hankel-parseval`                 | `hankel-parseval`            | `claims_bessel.py`         | symbolic            | fast    | —                                                                                                       |
+| `harmonic-transform`              | `harmonic-transform`         | `claims_bessel.py`         | term by term        | full    | —                                                                                                       |
+| `abs-order`                       | `abs-order`                  | `claims_bessel.py`         | exact, finite range | fast    | `prolate/test_zernike.py::test_zernike_radial_uses_the_absolute_order`                                  |
+| `image-in-h`                      | `image-in-h`                 | `claims_function_space.py` | term by term        | full    | `prolate/test_plan.py::test_closed_form_image_matches_brute_force_quadrature`                           |
+| `shannon`                         | `shannon`                    | `claims_function_space.py` | symbolic            | fast    | `prolate/test_prolates.py::test_concentrations_sum_to_shannons_count`                                   |
+| `shannon-derivation`              | `shannon-derivation`         | `claims_function_space.py` | symbolic            | fast    | `prolate/test_prolates.py::test_prolate_count_is_the_zero_count_plus_a_margin`                          |
+| `double-orthogonality-plane`      | `double-orthogonality-plane` | `claims_function_space.py` | exact, finite range | full    | `prolate/test_properties.py::test_image_energy_on_the_plane_is_the_coefficients_energy`                 |
+| `double-orthogonality-disk`       | `double-orthogonality-disk`  | `claims_function_space.py` | symbolic            | fast    | `prolate/test_prolates.py::test_prolate_images_are_orthogonal_on_the_object_with_concentration_weights` |
+| `coefficient-bound`               | `coefficient-bound`          | `claims_function_space.py` | symbolic            | fast    | `prolate/test_properties.py::test_coefficients_obey_the_concentration_bound`                            |
+| `kernel-operator-reduced`         | `kernel-operator-reduced`    | `claims_prolates.py`       | symbolic            | fast    | `prolate/test_prolates.py::test_prolates_solve_the_eigen_equation`                                      |
+| `kernel-operator-reduced/control` | `kernel-operator-reduced`    | `claims_prolates.py`       | symbolic            | control | —                                                                                                       |
+| `zernike-orthonormal`             | `zernike-orthonormal`        | `claims_prolates.py`       | exact, finite range | fast    | `prolate/test_zernike.py::test_zernike_radial_is_orthonormal`                                           |
+| `zernike-eigenvalue`              | `zernike-eigenvalue`         | `claims_prolates.py`       | exact, finite range | fast    | —                                                                                                       |
+| `zernike-recurrence`              | `zernike-recurrence`         | `claims_prolates.py`       | exact, finite range | fast    | `prolate/test_zernike.py::test_zernike_strategies_agree`                                                |
+| `zernike-recurrence/control`      | `zernike-recurrence`         | `claims_prolates.py`       | exact, finite range | control | —                                                                                                       |
+| `tridiagonal-action`              | `tridiagonal-action`         | `claims_prolates.py`       | exact, finite range | fast    | `prolate/test_prolates.py::test_prolate_strategies_agree`                                               |
+| `noll/m0`                         | `noll`                       | `claims_prolates.py`       | term by term        | full    | `prolate/test_zernike.py::test_noll_identity`                                                           |
+| `noll/general`                    | `noll`                       | `claims_prolates.py`       | term by term        | full    | `prolate/test_zernike.py::test_noll_identity`                                                           |
+| `compact-projection`              | `compact-projection`         | `claims_prolates.py`       | term by term        | fast    | `prolate/test_plan.py::test_compact_projection_gives_the_coefficients`                                  |
+| `compact-projection/control`      | `compact-projection`         | `claims_prolates.py`       | term by term        | control | —                                                                                                       |
+| `analysis-inverts-synthesis`      | `analysis-inverts-synthesis` | `claims_discrete.py`       | symbolic sizes      | fast    | `prolate/test_plan.py::test_analysis_inverts_synthesis`                                                 |
+| `projection-idempotent`           | `projection-idempotent`      | `claims_discrete.py`       | symbolic sizes      | fast    | `prolate/test_plan.py::test_projection_is_idempotent_and_self_adjoint`                                  |
+| `projection-selfadjoint`          | `projection-selfadjoint`     | `claims_discrete.py`       | symbolic sizes      | fast    | `prolate/test_plan.py::test_projection_is_idempotent_and_self_adjoint`                                  |
+| `continuous-parseval`             | `continuous-parseval`        | `claims_discrete.py`       | exact, finite range | fast    | `prolate/test_plan.py::test_kspace_energy_is_the_coefficients_energy`                                   |
+| `rotation`                        | `rotation`                   | `claims_discrete.py`       | term by term        | fast    | `prolate/test_plan.py::test_rotating_the_spokes_rotates_the_image`                                      |
+| `real-symmetry`                   | `real-symmetry`              | `claims_discrete.py`       | term by term        | fast    | `prolate/test_plan.py::test_real_image_has_twisted_conjugate_coefficients`                              |
+| `shift`                           | `shift`                      | `claims_discrete.py`       | term by term        | full    | —                                                                                                       |
+| `shift/control`                   | `shift`                      | `claims_discrete.py`       | term by term        | control | —                                                                                                       |
+| `shift-coupling`                  | `shift-coupling`             | `claims_discrete.py`       | term by term        | full    | —                                                                                                       |
+| `singular-values`                 | `singular-values`            | `claims_discrete.py`       | symbolic            | fast    | `prolate/test_prolates.py::test_singular_values_match_the_stored_nystrom_reference`                     |
+| `noise-closure/expectation`       | `noise-closure`              | `claims_discrete.py`       | generic matrix      | fast    | `prolate/test_properties.py::test_projection_has_trace_d_and_the_noise_closure_norm`                    |
+| `noise-closure/trace`             | `noise-closure`              | `claims_discrete.py`       | symbolic sizes      | fast    | `prolate/test_properties.py::test_projection_has_trace_d_and_the_noise_closure_norm`                    |
+| `noise-covariance`                | `noise-covariance`           | `claims_discrete.py`       | exact, finite range | fast    | `prolate/test_properties.py::test_noise_covariance_of_the_coefficients`                                 |

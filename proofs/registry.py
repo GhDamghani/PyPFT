@@ -28,9 +28,9 @@ class Style(Enum):
 
 @dataclass(frozen=True)
 class Claim:
-    """One identity of the paper, its location and the function that proves it.
+    """One identity and the function that proves it.
 
-    ``name`` is unique: the paper key ``equation`` alone, ``<equation>/<variant>`` when
+    ``equation`` is the identity's stable key. ``name`` is unique: the key alone, ``<equation>/<variant>`` when
     several claims share the key, and ``<claim name>/control`` for a control.
     ``scope`` is the finite range or truncation the proof covers (empty when fully
     symbolic). ``control`` marks a deliberately false identity, which must not be
@@ -40,7 +40,6 @@ class Claim:
 
     name: str
     equation: str
-    section: str
     style: Style
     scope: str
     statement: str
@@ -74,7 +73,6 @@ def claim(
     *,
     name: str,
     equation: str,
-    section: str,
     style: Style,
     scope: str = "",
     control: bool = False,
@@ -108,7 +106,6 @@ def claim(
             Claim(
                 name=name,
                 equation=equation,
-                section=section,
                 style=style,
                 scope=scope,
                 statement=statement,

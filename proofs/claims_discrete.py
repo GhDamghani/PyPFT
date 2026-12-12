@@ -1,4 +1,4 @@
-"""Proofs of §12: the discrete structure of the maps, energy, symmetries, the shift and
+"""Proofs about the discrete structure of the maps, energy, symmetries, the shift and
 its coupling, and the limits (noise, singular values).
 
 Styles: symbolic sizes (the fit and the projection, as matrices of size ``N x K``),
@@ -29,14 +29,13 @@ def _symbolic_fit():
 
 
 # ======================================================================================
-# §12.1 Discrete structure
+# Discrete structure
 # ======================================================================================
 
 
 @claim(
     name="analysis-inverts-synthesis",
     equation="analysis-inverts-synthesis",
-    section="12.1",
     style=Style.SYMBOLIC_SIZES,
     scope="any N x K, any weights",
     fast=True,
@@ -51,8 +50,6 @@ def analysis_inverts_synthesis():
         P\\Phi = I_K, \\quad P = (\\Phi^T W \\Phi)^{-1} \\Phi^T W
 
     Proof. Matrix algebra on ``N x K`` and ``N x N`` matrix symbols.
-
-    Paper: §12.1, Eq. ``<<analysis-inverts-synthesis>>``.
     """
     phi, _, fit, _ = _symbolic_fit()
     return sp.simplify((fit * phi).doit() - sp.Identity(K_SIZE)) == sp.ZeroMatrix(
@@ -63,7 +60,6 @@ def analysis_inverts_synthesis():
 @claim(
     name="projection-idempotent",
     equation="projection-idempotent",
-    section="12.1",
     style=Style.SYMBOLIC_SIZES,
     scope="any N x K",
     fast=True,
@@ -78,8 +74,6 @@ def projection_idempotent():
 
     Proof. ``Pi^2 = Phi (P Phi) P = Pi`` by ``analysis-inverts-synthesis``, and
     ``tr(Phi P) = tr(P Phi) = tr I_K``, on matrix symbols.
-
-    Paper: §12.1, Eq. ``<<projection-idempotent>>``.
     """
     phi, _, fit, pi = _symbolic_fit()
     idempotent = sp.simplify(
@@ -92,7 +86,6 @@ def projection_idempotent():
 @claim(
     name="projection-selfadjoint",
     equation="projection-selfadjoint",
-    section="12.1",
     style=Style.SYMBOLIC_SIZES,
     scope="any N x K, symmetric W",
     fast=True,
@@ -106,8 +99,6 @@ def projection_selfadjoint():
         W\\Pi = \\Pi^T W, \\quad W^T = W
 
     Proof. Matrix algebra on matrix symbols, using ``W^T = W``.
-
-    Paper: §12.1, Eq. ``<<projection-selfadjoint>>``.
     """
     _, weights, _, pi = _symbolic_fit()
     adjoint = (pi.T * weights).subs(weights.T, weights)
@@ -115,14 +106,13 @@ def projection_selfadjoint():
 
 
 # ======================================================================================
-# §12.2 Energy
+# Energy
 # ======================================================================================
 
 
 @claim(
     name="continuous-parseval",
     equation="continuous-parseval",
-    section="12.2",
     style=Style.EXACT_FINITE_RANGE,
     scope="complex a, |n| <= 2, two radial functions per harmonic",
     fast=True,
@@ -142,8 +132,6 @@ def continuous_parseval():
     ``Q^|n|_0``, ``Q^|n|_1`` with complex symbolic coefficients and their conjugates
     as separate symbols. The angular integral is a constant term in
     ``v = e^{i psi}``; the radial one is exact.
-
-    Paper: §12.2, Eq. ``<<continuous-parseval>>``.
     """
     rho_max = sp.Symbol("rho_max", positive=True)
     rho_hat, v = sp.symbols("rho_hat v", positive=True)  # v = e^{i psi}
@@ -167,14 +155,13 @@ def continuous_parseval():
 
 
 # ======================================================================================
-# §12.3 Symmetries
+# Symmetries
 # ======================================================================================
 
 
 @claim(
     name="rotation",
     equation="rotation",
-    section="12.3",
     style=Style.TERM_BY_TERM,
     scope="|m| <= 5, to z^12, symbolic psi, Theta",
     fast=True,
@@ -191,8 +178,6 @@ def rotation():
 
     Proof. The full angular integral as a constant term in ``u = e^{i theta}``, with
     ``v = e^{i psi}`` and ``w = e^{i Theta}``; every power of ``z`` agrees.
-
-    Paper: §12.3, Eq. ``<<rotation>>``.
     """
     z, u, v, w = sp.symbols("z u v w")
     order = 12
@@ -209,7 +194,6 @@ def rotation():
 @claim(
     name="real-symmetry",
     equation="real-symmetry",
-    section="12.3",
     style=Style.TERM_BY_TERM,
     scope="a ring at r0 with |m| <= 3, to z^12",
     fast=True,
@@ -230,8 +214,6 @@ def real_symmetry():
     Fourier transform's harmonics are constant terms in ``u = e^{i theta}`` and
     ``v = e^{i psi}``; conjugation swaps ``c`` and ``conj(c)`` and ``i`` with
     ``-i``. Every power of ``z`` agrees.
-
-    Paper: §12.3, Eq. ``<<real-symmetry>>``.
     """
     z, u, v = sp.symbols("z u v")
     order, orders = 12, range(-3, 4)
@@ -260,7 +242,7 @@ def real_symmetry():
 
 
 # ======================================================================================
-# §12.4 Operations that leave the span
+# Operations that leave the span
 # ======================================================================================
 
 
@@ -290,7 +272,6 @@ def _shift_rule_holds(order: int, inputs: range, outputs: range, phase_sign: int
 @claim(
     name="shift",
     equation="shift",
-    section="12.4",
     style=Style.TERM_BY_TERM,
     scope="|n'| <= 2, |n| <= 4, to z^10, symbolic F_n' and theta0",
 )
@@ -305,8 +286,6 @@ def shift():
 
     Proof. Harmonic ``n`` is a constant term in ``v = e^{i psi}``, with
     ``w = e^{i theta0}``; every power of ``z`` agrees.
-
-    Paper: §12.4, Eq. ``<<shift>>``.
     """
     return _shift_rule_holds(10, range(-2, 3), range(-4, 5), phase_sign=-1)
 
@@ -314,7 +293,6 @@ def shift():
 @claim(
     name="shift/control",
     equation="shift",
-    section="12.4",
     style=Style.TERM_BY_TERM,
     scope="|n'| <= 1, |n| <= 2, to z^6",
     control=True,
@@ -342,7 +320,6 @@ def _coupling(n: int, k: int, n_prime: int, k_prime: int, z, rho_hat, terms: int
 @claim(
     name="shift-coupling",
     equation="shift-coupling",
-    section="12.4",
     style=Style.TERM_BY_TERM,
     scope="|n'| <= 1, k, k' <= 1, |n| <= 2, to z^8, symbolic a and theta0",
 )
@@ -364,8 +341,6 @@ def shift_coupling():
     spectrum's harmonic ``n`` is a constant term in ``v = e^{i psi}``, projected onto
     ``phi_|n|k`` exactly; every power of ``z`` agrees. ``C(0)`` and the swap symmetry
     are checked on every pair.
-
-    Paper: §12.4, Eq. ``<<shift-coupling>>``.
     """
     z, v, w, rho_hat = sp.symbols("z v w rho_hat")  # v = e^{i psi}, w = e^{i theta0}
     order = 8
@@ -405,7 +380,7 @@ def shift_coupling():
 
 
 # ======================================================================================
-# §12.5 Limits and links
+# Limits and links
 # ======================================================================================
 
 
@@ -433,7 +408,6 @@ def _expectation_of_quadratic_form(matrix, nu):
 @claim(
     name="singular-values",
     equation="singular-values",
-    section="12.5",
     style=Style.SYMBOLIC,
     fast=True,
     tested_by=(
@@ -451,8 +425,6 @@ def singular_values():
 
     Proof. The normalization constants simplify symbolically, with
     ``lambda = Omega^2 mu^2`` (``double-orthogonality-disk``).
-
-    Paper: §12.5, Eq. ``<<singular-values>>``.
     """
     rho_max, radius, mu = sp.symbols("rho_max R mu", positive=True)
     omega = 2 * sp.pi * rho_max * radius
@@ -474,7 +446,6 @@ def singular_values():
 @claim(
     name="noise-closure/expectation",
     equation="noise-closure",
-    section="12.5",
     style=Style.GENERIC_MATRIX,
     scope="N = 2..4",
     fast=True,
@@ -490,8 +461,6 @@ def noise_closure__expectation():
 
     Proof. A generic complex ``M`` (entries and their conjugates as separate
     symbols); the quadratic form's moments are taken term by term.
-
-    Paper: §12.5, Eq. ``<<noise-closure>>``.
     """
     nu = sp.Symbol("nu", positive=True)
     ok = True
@@ -510,7 +479,6 @@ def noise_closure__expectation():
 @claim(
     name="noise-closure/trace",
     equation="noise-closure",
-    section="12.5",
     style=Style.SYMBOLIC_SIZES,
     scope="any N x K",
     fast=True,
@@ -526,8 +494,6 @@ def noise_closure__trace():
 
     Proof. The trace expands to ``N - tr Pi - tr Pi^T + tr(Pi^T Pi)`` on matrix
     symbols; ``tr Pi^T = tr Pi = K`` by ``projection-idempotent``.
-
-    Paper: §12.5, Eq. ``<<noise-closure>>``.
     """
     _, _, _, pi = _symbolic_fit()
     identity = sp.Identity(N_SIZE)
@@ -539,7 +505,6 @@ def noise_closure__trace():
 @claim(
     name="noise-covariance",
     equation="noise-covariance",
-    section="12.5",
     style=Style.EXACT_FINITE_RANGE,
     scope="N2 = 3..8",
     fast=True,
@@ -560,8 +525,6 @@ def noise_covariance():
     Proof. The covariance sums of the centered DFT are reduced modulo the
     cyclotomic polynomial of a primitive ``N2``-th root of unity (exact), and the
     propagation through a real fit is matrix algebra on symbolic entries.
-
-    Paper: §12.5, Eq. ``<<noise-covariance>>``.
     """
     nu = sp.Symbol("nu", positive=True)
     u = sp.Symbol("u")  # a primitive N2-th root of unity

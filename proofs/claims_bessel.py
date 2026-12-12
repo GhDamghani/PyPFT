@@ -1,4 +1,4 @@
-"""Proofs of §1-§2: Bessel functions, the Jacobi-Anger expansion, the Hankel transform
+"""Proofs about Bessel functions, the Jacobi-Anger expansion, the Hankel transform
 and the phases of the harmonic transform.
 
 Styles: term by term (the Bessel identities, through power-series coefficients) and
@@ -14,7 +14,7 @@ BESSEL_POWERS = range(0, 21)  # z^0 .. z^20
 
 
 def _definition_coefficient(n: int, k: int):
-    """The coefficient of z^k in J_n(z) as defined by the integral of §1.2,
+    """The coefficient of z^k in J_n(z) as defined by its integral,
     (i^n / 2 pi) int_0^{2 pi} exp(-i z cos(alpha)) exp(-i n alpha) d alpha.
 
     With u = exp(i alpha), the z^k term of the exponential is
@@ -63,14 +63,13 @@ def _gauss_pair_terms(exponent_scale):
 
 
 # ======================================================================================
-# §1.2 Bessel functions
+# Bessel functions
 # ======================================================================================
 
 
 @claim(
     name="bessel",
     equation="bessel",
-    section="1.2",
     style=Style.TERM_BY_TERM,
     scope="|n| <= 8, to z^20",
     fast=True,
@@ -87,8 +86,6 @@ def bessel():
 
     Proof. Every power-series coefficient of the integral definition of order ``-n``
     is ``(-1)^n`` times that of order ``n`` (``_definition_coefficient``, exact).
-
-    Paper: §1.2, Eq. ``<<bessel>>``.
     """
     return all(
         sp.simplify(
@@ -103,7 +100,6 @@ def bessel():
 @claim(
     name="bessel/control",
     equation="bessel",
-    section="1.2",
     style=Style.TERM_BY_TERM,
     scope="|n| <= 8, to z^20",
     control=True,
@@ -124,7 +120,6 @@ def bessel__control():
 @claim(
     name="bessel-series",
     equation="bessel-series",
-    section="1.2",
     style=Style.TERM_BY_TERM,
     scope="n = 0..8, to z^20",
     fast=True,
@@ -138,8 +133,6 @@ def bessel_series():
         \\left(\\frac{z}{2}\\right)^{2t+n}
 
     Proof. The coefficients of ``z^k`` of both sides agree exactly.
-
-    Paper: §1.2, Eq. ``<<bessel-series>>``.
     """
     z = sp.Symbol("z")
     ok = True
@@ -153,7 +146,6 @@ def bessel_series():
 @claim(
     name="bessel-recurrence",
     equation="bessel-recurrence",
-    section="1.2",
     style=Style.TERM_BY_TERM,
     scope="symbolic n > 0 and term index t",
     fast=True,
@@ -168,8 +160,6 @@ def bessel_recurrence():
     Proof. The coefficients of ``(z/2)^(2t+n-1)`` agree for a symbolic order ``n``
     and a symbolic term index ``t`` (``J_{n+1}`` contributes its term ``t - 1``), and
     separately for ``t = 0``.
-
-    Paper: §1.2, Eq. ``<<bessel-recurrence>>``.
     """
     n = sp.Symbol("n", positive=True)
     t = sp.Symbol("t", integer=True, positive=True)
@@ -182,14 +172,13 @@ def bessel_recurrence():
 
 
 # ======================================================================================
-# §1.3 The Jacobi-Anger expansion
+# The Jacobi-Anger expansion
 # ======================================================================================
 
 
 @claim(
     name="jacobi-anger",
     equation="jacobi-anger",
-    section="1.3",
     style=Style.TERM_BY_TERM,
     scope="to z^10",
     fast=True,
@@ -202,8 +191,6 @@ def jacobi_anger():
         e^{-iz\\cos\\alpha} = \\sum_{n=-\\infty}^{\\infty} (-i)^n J_n(z) e^{in\\alpha}
 
     Proof. With ``u = e^{i alpha}``, both sides are equal order by order in ``z``.
-
-    Paper: §1.3, Eq. ``<<jacobi-anger>>``.
     """
     z, u = sp.symbols("z u")
     order = 10
@@ -216,14 +203,13 @@ def jacobi_anger():
 
 
 # ======================================================================================
-# §1.4 The Hankel transform
+# The Hankel transform
 # ======================================================================================
 
 
 @claim(
     name="hankel",
     equation="hankel",
-    section="1.4",
     style=Style.TERM_BY_TERM,
     scope="symbolic n, a",
     fast=True,
@@ -241,8 +227,6 @@ def hankel():
     Proof. With ``J_n`` as its power series, term ``t`` of the left side is a Gamma
     moment; its ratio to term ``t`` of the right side's exponential series simplifies
     to 1 for symbolic ``n``, ``a`` and ``t``.
-
-    Paper: §1.4, Eq. ``<<hankel>>``.
     """
     term, target = _gauss_pair_terms(exponent_scale=1)
     return sp.simplify(sp.gammasimp(term / target) - 1) == 0
@@ -251,7 +235,6 @@ def hankel():
 @claim(
     name="hankel/control",
     equation="hankel",
-    section="1.4",
     style=Style.TERM_BY_TERM,
     scope="symbolic n, a",
     control=True,
@@ -269,7 +252,6 @@ def hankel__control():
 @claim(
     name="hankel-inverse",
     equation="hankel-inverse",
-    section="1.4",
     style=Style.SYMBOLIC,
     scope="symbolic n, a",
     fast=True,
@@ -284,8 +266,6 @@ def hankel_inverse():
 
     Proof. Applying the Gaussian pair (``hankel``) twice, the second time with the
     exponent ``pi^2 / a``, returns the function.
-
-    Paper: §1.4, Eq. ``<<hankel-inverse>>``.
     """
     n, a, r = sp.symbols("n a r", positive=True)
     b = sp.pi**2 / a  # the exponent of the first transform
@@ -297,7 +277,6 @@ def hankel_inverse():
 @claim(
     name="hankel-parseval",
     equation="hankel-parseval",
-    section="1.4",
     style=Style.SYMBOLIC,
     scope="symbolic n, a1, a2",
     fast=True,
@@ -312,8 +291,6 @@ def hankel_parseval():
 
     Proof. For two Gaussians ``r^n e^{-a_1 r^2}`` and ``r^n e^{-a_2 r^2}`` both
     integrals are Gamma moments, and their ratio simplifies to 1.
-
-    Paper: §1.4, Eq. ``<<hankel-parseval>>``.
     """
     n, a1, a2, r, rho = sp.symbols("n a1 a2 r rho", positive=True)
     space = sp.integrate(
@@ -326,14 +303,13 @@ def hankel_parseval():
 
 
 # ======================================================================================
-# §2.1 The continuous transform, in three steps
+# The continuous transform, in three steps
 # ======================================================================================
 
 
 @claim(
     name="harmonic-transform",
     equation="harmonic-transform",
-    section="2.1",
     style=Style.TERM_BY_TERM,
     scope="|m| <= 6, to z^16, symbolic psi",
 )
@@ -348,8 +324,6 @@ def harmonic_transform():
 
     Proof. With ``u = e^{i theta}`` and ``v = e^{i psi}``, the integral is ``2 pi``
     times the constant term in ``u``; every power of ``z`` agrees.
-
-    Paper: §2.1, Eq. ``<<harmonic-transform>>``.
     """
     z, u, v = sp.symbols("z u v")
     order = 16
@@ -366,7 +340,6 @@ def harmonic_transform():
 @claim(
     name="abs-order",
     equation="abs-order",
-    section="2.1",
     style=Style.EXACT_FINITE_RANGE,
     scope="n = -8..8",
     fast=True,
@@ -382,8 +355,6 @@ def abs_order():
     Proof. For ``n = -m < 0``, ``J_{-m} = (-1)^m J_m`` (``bessel``), so the claim is
     ``(-1)^m i^{-+m} = i^{+-m}``, checked for ``m = 1..8`` (the identity has period 4
     in ``m``).
-
-    Paper: §2.1, Eq. ``<<abs-order>>``.
     """
     ok = True
     for m in range(1, 9):

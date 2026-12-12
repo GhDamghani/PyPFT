@@ -1,4 +1,4 @@
-"""Proofs of §3: the image of a prolate in the function space, the Shannon count, double
+"""Proofs about the image of a prolate in the function space, the Shannon count, double
 orthogonality and the coefficient bound.
 
 Styles: term by term (the image constant), exact over a finite range (orthogonality on
@@ -10,14 +10,13 @@ from registry import Style, claim
 from sympy_helpers import I, series_J, zernike
 
 # ======================================================================================
-# §3.4 Concentration: what fraction of the image lies inside the object
+# Concentration: what fraction of the image lies inside the object
 # ======================================================================================
 
 
 @claim(
     name="image-in-h",
     equation="image-in-h",
-    section="3.4",
     style=Style.TERM_BY_TERM,
     scope="|n| <= 3 (both signs), m <= 2, to r^14, symbolic rho_max",
     tested_by=(
@@ -37,8 +36,6 @@ def image_in_h():
 
     Proof. With ``J_n`` as its power series, the inverse harmonic transform is a
     polynomial integral; every power of ``r`` agrees with the closed form.
-
-    Paper: §3.4, Eq. ``<<image-in-h>>``.
     """
     r, rho_max, rho, rho_hat = sp.symbols("r rho_max rho rho_hat", positive=True)
     terms = 8
@@ -74,14 +71,13 @@ def image_in_h():
 
 
 # ======================================================================================
-# §3.5 How many prolates are useful
+# How many prolates are useful
 # ======================================================================================
 
 
 @claim(
     name="shannon",
     equation="shannon",
-    section="3.5",
     style=Style.SYMBOLIC,
     fast=True,
     tested_by=("prolate/test_prolates.py::test_concentrations_sum_to_shannons_count",),
@@ -95,8 +91,6 @@ def shannon():
         \\quad \\Omega = 2\\pi\\rho_{\\max} R
 
     Proof. Substitution of ``Omega``.
-
-    Paper: §3.5, Eq. ``<<shannon>>``.
     """
     radius, rho_max = sp.symbols("R rho_max", positive=True)
     omega = 2 * sp.pi * rho_max * radius
@@ -106,7 +100,6 @@ def shannon():
 @claim(
     name="shannon-derivation",
     equation="shannon-derivation",
-    section="3.5",
     style=Style.SYMBOLIC,
     fast=True,
     tested_by=(
@@ -124,8 +117,6 @@ def shannon_derivation():
 
     Proof. The integral over ``n`` (both signs of the harmonic) evaluates in closed
     form for a symbolic ``Omega``.
-
-    Paper: §3.5, Eq. ``<<shannon-derivation>>``.
     """
     omega, n = sp.symbols("Omega n", positive=True)
     debye = (sp.sqrt(omega**2 - n**2) - n * sp.acos(n / omega)) / sp.pi
@@ -134,14 +125,13 @@ def shannon_derivation():
 
 
 # ======================================================================================
-# §3.6 Double orthogonality
+# Double orthogonality
 # ======================================================================================
 
 
 @claim(
     name="double-orthogonality-plane",
     equation="double-orthogonality-plane",
-    section="3.6",
     style=Style.EXACT_FINITE_RANGE,
     scope="n = 0..3, m, m' <= 2",
     tested_by=(
@@ -161,8 +151,6 @@ def double_orthogonality_plane():
     Proof. SymPy evaluates each ``int_0^inf J_a J_b / z dz`` exactly; with
     ``g(r) = 2 pi i^|n| rho_max^2 h(2 pi rho_max r)`` the change of variable gives the
     constant ``rho_max^2``.
-
-    Paper: §3.6, Eq. ``<<double-orthogonality-plane>>``.
     """
     z = sp.Symbol("z", positive=True)
     rho_max = sp.Symbol("rho_max", positive=True)
@@ -189,7 +177,6 @@ def double_orthogonality_plane():
 @claim(
     name="double-orthogonality-disk",
     equation="double-orthogonality-disk",
-    section="3.6",
     style=Style.SYMBOLIC,
     fast=True,
     tested_by=(
@@ -210,8 +197,6 @@ def double_orthogonality_disk():
     Proof. On ``[0, R]`` the image is ``2 pi rho_max^2 mu phi(r/R)`` with ``phi``
     normalized; on the plane, ``double-orthogonality-plane``. The constants simplify
     symbolically.
-
-    Paper: §3.6, Eq. ``<<double-orthogonality-disk>>``.
     """
     rho_max, radius, mu = sp.symbols("rho_max R mu", positive=True)
     constant = 2 * sp.pi * rho_max**2  # |image constant|
@@ -226,14 +211,13 @@ def double_orthogonality_disk():
 
 
 # ======================================================================================
-# §3.7 Why the poorly concentrated prolates cannot carry much
+# Why the poorly concentrated prolates cannot carry much
 # ======================================================================================
 
 
 @claim(
     name="coefficient-bound",
     equation="coefficient-bound",
-    section="3.7",
     style=Style.SYMBOLIC,
     fast=True,
     tested_by=(
@@ -251,8 +235,6 @@ def coefficient_bound():
 
     Proof. Cauchy-Schwarz with ``||g||_[0,R] = rho_max sqrt(lambda)``
     (``double-orthogonality-disk``); the constants simplify symbolically.
-
-    Paper: §3.7, Eq. ``<<coefficient-bound>>``.
     """
     rho_max, lam, norm_f = sp.symbols("rho_max lambda norm_f", positive=True)
     norm_g = rho_max * sp.sqrt(lam)

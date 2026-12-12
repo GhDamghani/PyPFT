@@ -1,4 +1,4 @@
-"""Proofs of §4-§5: Slepian's operator, the Zernike radial functions and their
+"""Proofs about Slepian's operator, the Zernike radial functions and their
 recurrence, the tridiagonal matrix, Noll's identity and the compact projection.
 
 Styles: symbolic (the operator, with Bessel recurrences), exact over a finite range
@@ -25,7 +25,7 @@ n_sym, omega = sp.symbols("n Omega", positive=True)
 rho, r, t = sp.symbols("rho r t", positive=True)  # t = rho^2
 
 # ======================================================================================
-# §4.2 A differential operator with the same eigenfunctions
+# A differential operator with the same eigenfunctions
 # ======================================================================================
 
 
@@ -67,7 +67,6 @@ def _kernel_difference(potential_sign: int) -> bool:
 @claim(
     name="kernel-operator-reduced",
     equation="kernel-operator-reduced",
-    section="4.2",
     style=Style.SYMBOLIC,
     scope="symbolic n",
     fast=True,
@@ -86,8 +85,6 @@ def kernel_operator_reduced():
     Proof. After differentiating, every ``J_{n+k}`` is reduced to ``J_n`` and
     ``J_{n+1}`` by Bessel's recurrence (``bessel-recurrence``); the difference
     simplifies to zero for a symbolic order ``n``.
-
-    Paper: §4.2, Eq. ``<<kernel-operator-reduced>>``.
     """
     return _kernel_difference(potential_sign=-1)
 
@@ -95,7 +92,6 @@ def kernel_operator_reduced():
 @claim(
     name="kernel-operator-reduced/control",
     equation="kernel-operator-reduced",
-    section="4.2",
     style=Style.SYMBOLIC,
     scope="symbolic n",
     control=True,
@@ -110,7 +106,7 @@ def kernel_operator_reduced__control():
 
 
 # ======================================================================================
-# §4.3 The Zernike radial functions
+# The Zernike radial functions
 # ======================================================================================
 
 
@@ -132,7 +128,6 @@ def _recurrence_holds(order: int, m: int, delta_shift=0) -> bool:
 @claim(
     name="zernike-orthonormal",
     equation="zernike-orthonormal",
-    section="4.3",
     style=Style.EXACT_FINITE_RANGE,
     scope="n = 0..6, m = 0..4",
     fast=True,
@@ -149,8 +144,6 @@ def zernike_orthonormal():
 
     Proof. Gram matrices of the Gram-Schmidt polynomials (``zernike_table``) in exact
     arithmetic, order by order.
-
-    Paper: §4.3, Eq. ``<<zernike-orthonormal>>``.
     """
     ok = True
     for order in ZERNIKE_ORDERS:
@@ -171,7 +164,6 @@ def zernike_orthonormal():
 @claim(
     name="zernike-eigenvalue",
     equation="zernike-eigenvalue",
-    section="4.3",
     style=Style.EXACT_FINITE_RANGE,
     scope="n = 0..6, m = 0..4",
     fast=True,
@@ -185,8 +177,6 @@ def zernike_eigenvalue():
         L\\big|_{\\Omega=0} Q^n_m = -l(l+2)\\, Q^n_m, \\quad l = n + 2m
 
     Proof. Exact differentiation of each ``Q^n_m``, order by order.
-
-    Paper: §4.3, Eq. ``<<zernike-eigenvalue>>``.
     """
     ok = True
     for order in ZERNIKE_ORDERS:
@@ -205,7 +195,6 @@ def zernike_eigenvalue():
 @claim(
     name="zernike-recurrence",
     equation="zernike-recurrence",
-    section="4.3",
     style=Style.EXACT_FINITE_RANGE,
     scope="n = 0..6, m = 0..3",
     fast=True,
@@ -221,8 +210,6 @@ def zernike_recurrence():
 
     Proof. Exact polynomial identity in ``t = rho^2``, order by order, with the
     coefficients of ``recurrence_coefficients``.
-
-    Paper: §4.3, Eq. ``<<zernike-recurrence>>``.
     """
     return all(
         _recurrence_holds(order, m) for order in ZERNIKE_ORDERS for m in range(4)
@@ -232,7 +219,6 @@ def zernike_recurrence():
 @claim(
     name="zernike-recurrence/control",
     equation="zernike-recurrence",
-    section="4.3",
     style=Style.EXACT_FINITE_RANGE,
     scope="n = 2, m = 1",
     control=True,
@@ -247,14 +233,13 @@ def zernike_recurrence__control():
 
 
 # ======================================================================================
-# §4.4 The prolates are eigenvectors of a tridiagonal matrix
+# The prolates are eigenvectors of a tridiagonal matrix
 # ======================================================================================
 
 
 @claim(
     name="tridiagonal-action",
     equation="tridiagonal-action",
-    section="4.4",
     style=Style.EXACT_FINITE_RANGE,
     scope="n = 0..6, m = 0..3, symbolic Omega",
     fast=True,
@@ -270,8 +255,6 @@ def tridiagonal_action():
 
     Proof. Exact differentiation of each ``Q^n_m`` with a symbolic ``Omega``,
     order by order; ``rho^2 Q_m`` is reduced by ``zernike-recurrence``.
-
-    Paper: §4.4, Eq. ``<<tridiagonal-action>>``.
     """
     ok = True
     for order in ZERNIKE_ORDERS:
@@ -298,14 +281,13 @@ def tridiagonal_action():
 
 
 # ======================================================================================
-# §4.5 From the eigenvector to the image and k-space
+# From the eigenvector to the image and k-space
 # ======================================================================================
 
 
 @claim(
     name="noll/m0",
     equation="noll",
-    section="4.5",
     style=Style.TERM_BY_TERM,
     scope="symbolic n and term index t",
     tested_by=("prolate/test_zernike.py::test_noll_identity",),
@@ -319,8 +301,6 @@ def noll__m0():
 
     Proof. Term ``t`` of each side's power series, for a symbolic order ``n`` and a
     symbolic term index ``t``; their ratio simplifies to 1.
-
-    Paper: §4.5, Eq. ``<<noll>>``.
     """
     term = sp.Symbol("t", integer=True, nonnegative=True)
     z = sp.Symbol("z", positive=True)
@@ -343,7 +323,6 @@ def noll__m0():
 @claim(
     name="noll/general",
     equation="noll",
-    section="4.5",
     style=Style.TERM_BY_TERM,
     scope="n = 0..4, m = 0..4, to z^40",
     tested_by=("prolate/test_zernike.py::test_noll_identity",),
@@ -359,8 +338,6 @@ def noll__general():
 
     Proof. With ``J_n`` as its power series, the left side is a sum of polynomial
     moments; every power of ``z`` agrees with the right side's series.
-
-    Paper: §4.5, Eq. ``<<noll>>``.
     """
     z = sp.Symbol("z", positive=True)
     ok = True
@@ -398,7 +375,7 @@ def noll__general():
 
 
 # ======================================================================================
-# §5.8 The forward direction from a known image
+# The forward direction from a known image
 # ======================================================================================
 
 
@@ -444,7 +421,6 @@ def _compact_projection_difference(n: int, m: int, terms: int, phase_sign: int):
 @claim(
     name="compact-projection",
     equation="compact-projection",
-    section="5.8",
     style=Style.TERM_BY_TERM,
     scope="|n| <= 2 (both signs), m <= 1, to rho_max^(2|n|+8), symbolic rho_max, R",
     fast=True,
@@ -466,8 +442,6 @@ def compact_projection():
     Proof. For ``f_n = r^|n| (1 + r^2)`` on ``[0, R]`` and ``phi = Q^|n|_m``, both
     sides are polynomial integrals with ``J`` as its power series; every power of
     ``rho_max`` agrees.
-
-    Paper: §5.8, Eq. ``<<compact-projection>>``.
     """
     terms = 4
     ok = True
@@ -486,7 +460,6 @@ def compact_projection():
 @claim(
     name="compact-projection/control",
     equation="compact-projection",
-    section="5.8",
     style=Style.TERM_BY_TERM,
     scope="n = 1, m = 0",
     control=True,

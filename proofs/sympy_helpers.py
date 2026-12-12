@@ -2,7 +2,7 @@
 term of a Laurent polynomial (an angular integral over a full turn), the plane wave's
 angular expansion and the Zernike radial functions with their operator and recurrence.
 
-Notation follows the paper's §0: ``Omega = 2 pi rho_max R`` is the space-bandwidth
+Notation: ``Omega = 2 pi rho_max R`` is the space-bandwidth
 number, ``rho_hat = rho / rho_max`` the normalized frequency radius.
 """
 
@@ -118,7 +118,7 @@ def polynomial_value(poly, variable):
 
 
 def slepian_operator(expression, variable, order, omega):
-    """Slepian's operator ``L`` of §4.2 in ``variable``:
+    """Slepian's operator ``L`` in ``variable``:
     ``(1/x) d/dx (x (1 - x^2) d/dx) - order^2 / x^2 - Omega^2 x^2``."""
     return (
         sp.diff(variable * (1 - variable**2) * sp.diff(expression, variable), variable)
@@ -129,7 +129,7 @@ def slepian_operator(expression, variable, order, omega):
 
 
 def recurrence_coefficients(m, n):
-    """``(Delta_m, o_m)`` of the Zernike three-term recurrence (§4.3) for ``Q^n_m``."""
+    """``(Delta_m, o_m)`` of the Zernike three-term recurrence for ``Q^n_m``."""
     degree = n + 2 * m
     delta = sp.Integer(0) if degree == 0 else n**2 / (degree * (degree + 2))
     following = n + 2 * (m + 1)
