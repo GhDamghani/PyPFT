@@ -15,4 +15,5 @@ functions of the disk) and NUFFT (a non-uniform DFT onto pixels).
    user_guide
    tutorials
    api
+   performance
    contributing
