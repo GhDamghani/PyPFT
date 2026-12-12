@@ -388,7 +388,7 @@ version, CACHE_FORMAT_VERSION, key)` (raise the format version whenever a stored
 since dev builds share one version string), written to a `mkstemp` `.part` file and
 `os.replace`d; unreadable/unwritable files warn `CacheWarning` and compute instead. Two users:
 `pypft.dht._cached` (namespace `dht_kernel`, kernels of size >= `KERNEL_DISK_CACHE_MINIMUM_SIZE`
-128, under the in-memory `lru_cache`, so `CACHED_BESSEL`/`VECTORIZED` and the Bessel-zero kernel
+128, under the in-memory `lru_cache`, so `CACHED_BESSEL` and the Bessel-zero kernel
 stack all benefit; `NaiveDHT` stays uncached) and `ProlatePlan` (namespace `prolate_plan`: per
 order the prolates' `zernike`/`mu` and both real fits, the conditions and the truncation flag;
 matrices are recomputed on read, warnings re-emitted at the same stacklevel). `tests/conftest.py`
@@ -912,10 +912,7 @@ changing any of the kernel math. Key points:
   `axis: int = -1`.
 - **Implementations**, each overriding one hook of the class above it: `_naive.NaiveDHT` (direct
   `scipy.special.jv` calls, `moveaxis`+`matmul`) → `_cached.CachedBesselDHT` (LRU-caches the kernel by
-  `(n, size)`, bounded by `KERNEL_CACHE_MAXSIZE`, since it depends only on those two, never on the signal)
-  → `_vectorized.VectorizedDHT` (overrides only `_apply`, using `numba`-parallelized loops instead of
-  NumPy's BLAS matmul — for `ndim > 2` it flattens the leading dimensions into one batch dimension before
-  calling the numba kernel and unflattens after — inheriting `CachedBesselDHT`'s kernel unchanged).
+  `(n, size)`, bounded by `KERNEL_CACHE_MAXSIZE`, since it depends only on those two, never on the signal).
 - **The kernel's Bessel values are always computed via a direct `jv()` call per order** — see
   `DESIGN_NOTES.md`, "DHT: the kernel's Bessel values must be computed directly, never via order
   recurrence," for why, including `DHT_ORDERS`' high-order coverage (16/32/64) and `dht_tolerance`'s
@@ -937,11 +934,10 @@ changing any of the kernel math. Key points:
   DFT's exponential, the Bessel kernel does not wrap around); self-inverse `Y` makes the same helper
   direction-agnostic, serving both the shift-modulation (Eq. 76-77) and modulation-shift (Eq. 82) rules, and
   the convolution (Eq. 83-86) and multiplication (Eq. 89-92) rules built on top of it.
-- **Selection**: `DHTImplementation` (an `Enum`) maps to these three classes via the `_IMPLEMENTATIONS` dict
+- **Selection**: `DHTImplementation` (an `Enum`) maps to these two classes via the `_IMPLEMENTATIONS` dict
   in `src/pypft/dht/__init__.py`. `DEFAULT_IMPLEMENTATION` is a hardcoded module-level constant
   (`CACHED_BESSEL`), chosen by running `benchmarks/run_dht_benchmarks.py`: for repeated forward calls at a
-  fixed order/size (the realistic usage pattern), `CACHED_BESSEL` is ~2800-3000x faster than `NAIVE`, while
-  `VECTORIZED`'s `numba` thread overhead loses to plain BLAS matmul at the benchmarked sizes — re-run that
+  fixed order/size (the realistic usage pattern), `CACHED_BESSEL` is ~2800-3000x faster than `NAIVE` — re-run that
   script (it exports a timestamped Markdown report to `.local_files/benchmarks/results/`) before changing
   `DEFAULT_IMPLEMENTATION`.
 - **Public API**: `hankel_transform`, `inverse_hankel_transform`, and `sample_points` in
@@ -1225,10 +1221,7 @@ comparing the DHT/DFT/PFT-batching implementations, respectively) and `run_dht_b
 DHT/DFT/PFT architecture sections above for how their results drove each subsystem's own
 `DEFAULT_IMPLEMENTATION`/`DEFAULT_PFT_IMPLEMENTATION`.
 
-**A benchmark result never justifies deleting an implementation.** `DHTImplementation.VECTORIZED`
-(`src/pypft/dht/_vectorized.py`) has lost every DHT benchmark ever run against it, including the batched
-`(radial, angular, batch)` regime — see its own `DEFAULT_IMPLEMENTATION` docstring for the numbers — and it
-is still shipped. If a strategy measures slower than its siblings, say so in the relevant
+**A benchmark result never justifies deleting an implementation.** If a strategy measures slower than its siblings, say so in the relevant
 `DEFAULT_*_IMPLEMENTATION`/benchmark docstring and *suggest* removing it in the phase/PR report; do not
 delete the module, the enum member, or its `[project]` dependency (e.g. `numba`) unilaterally. Removing a
 working implementation is the developer's call to make, not an automatic consequence of a slow number.
