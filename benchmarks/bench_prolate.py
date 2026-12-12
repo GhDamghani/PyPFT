@@ -31,7 +31,7 @@ from pypft.prolate import (
     ProlateAdequacyWarning,
     ProlateImplementation,
     ProlatePlan,
-    ZernikeImplementation,
+    _ZernikeImplementation,
 )
 from pypft.prolate._prolates import _MU, _PROLATES, zernike_terms
 from pypft.prolate._zernike import jacobi_recurrence
@@ -44,7 +44,7 @@ PROLATE_ORDER = 10
 EPSILON = 1e-12
 
 
-@pytest.mark.parametrize("implementation", list(ZernikeImplementation))
+@pytest.mark.parametrize("implementation", list(_ZernikeImplementation))
 def test_bench_zernike(benchmark, implementation):
     """``Q^n_m`` at many radii, as an image or k-space synthesis needs them."""
     u = np.linspace(start=0.0, stop=1.0, num=ZERNIKE_POINTS)

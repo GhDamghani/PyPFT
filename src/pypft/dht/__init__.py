@@ -23,7 +23,6 @@ from pypft.utils.validators import (
 from ._base import BaseDHT
 from ._cached import CachedBesselDHT
 from ._naive import NaiveDHT
-from ._vectorized import VectorizedDHT
 
 
 class DHTImplementation(Enum):
@@ -31,13 +30,11 @@ class DHTImplementation(Enum):
 
     NAIVE = auto()
     CACHED_BESSEL = auto()
-    VECTORIZED = auto()
 
 
 _IMPLEMENTATIONS: dict[DHTImplementation, type[BaseDHT]] = {
     DHTImplementation.NAIVE: NaiveDHT,
     DHTImplementation.CACHED_BESSEL: CachedBesselDHT,
-    DHTImplementation.VECTORIZED: VectorizedDHT,
 }
 
 DEFAULT_IMPLEMENTATION: DHTImplementation = DHTImplementation.CACHED_BESSEL
@@ -49,13 +46,7 @@ fixed order/size (the realistic usage pattern, e.g. many radial lines sharing on
 discretization), ``CACHED_BESSEL`` > ``NAIVE`` by ~3000×. See
 ``DESIGN_NOTES.md``, "DHT: the kernel's Bessel values must be computed directly,
 never via order recurrence," for why the kernel is never built via Bessel-order
-recurrence. ``VECTORIZED`` remains slower than plain BLAS matmul at every
-benchmarked size, including the batched ``(radial, angular, batch)`` regime
-PyPFT's own transform pipeline actually exercises (``NAIVE`` ≈ ``CACHED_BESSEL`` >
-``VECTORIZED`` by ~5× at a representative batch size), inheriting
-``CACHED_BESSEL``'s kernel. It is kept regardless: a benchmark result
-this poor is a *suggestion* to remove the implementation, raised to the
-developer, not grounds to delete it unilaterally.
+recurrence.
 """
 
 

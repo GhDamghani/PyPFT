@@ -98,7 +98,8 @@ gpu = [
 #
 # CuPy publishes no macOS wheels, so the CuPy extras install nothing extra there.
 # Every ROCm wheel requires numpy 2, which the cp312 numpy floor (1.26.0, pinned by
-# constraint-dependencies) excludes, so rocm starts at CPython 3.13.
+# constraint-dependencies) excludes, so rocm starts at CPython 3.13. rocm is
+# experimental: it resolves, but has not run on an AMD GPU.
 # cuda12 also installs cufinufft, the NUFFT method's GPU strategy: py3-none wheels
 # for Linux and Windows, built against CUDA 12 only (it loads the CUDA 12 runtime
 # and cuFFT from the system), so it joins no other accelerator extra. 2.5.0 is the
@@ -208,7 +209,7 @@ constraint-dependencies = [
 [tool.importlinter]
 root_package = "pypft"
 
-# The methods are peers: neither reaches into the other.
+# The methods are peers: none reaches into another.
 [[tool.importlinter.contracts]]
 name = "The methods are independent of each other"
 type = "independence"

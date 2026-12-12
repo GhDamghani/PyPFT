@@ -81,7 +81,7 @@ every accelerator extra installs together with its array library:
 
    pip install "pypft[cuda12]"   # CuPy for CUDA 12 (Linux, Windows)
    pip install "pypft[cuda13]"   # CuPy for CUDA 13 (Linux, Windows)
-   pip install "pypft[rocm]"     # CuPy for ROCm 7.0 (Linux, CPython 3.13+)
+   pip install "pypft[rocm]"     # CuPy for ROCm 7.0 (Linux, CPython 3.13+), experimental
    pip install "pypft[torch]"    # PyTorch from PyPI
    pip install "pypft[gpu]"      # array-api-compat only: bring your own library
 

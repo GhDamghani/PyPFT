@@ -363,9 +363,7 @@ batch=64``. ``HARMONIC_LOOP`` > ``STACKED_KERNEL`` by ~1.3× on a single, unbatc
 sample -- a single batched ``matmul`` has nothing to amortize its own per-call overhead
 against there -- but batching is exactly the scenario this default is chosen for. See
 ``DESIGN_NOTES.md``, "PFT: ``STACKED_KERNEL`` has no separate ``PARALLEL`` strategy,"
-for why. See ``pypft.dht``'s own ``DEFAULT_IMPLEMENTATION`` docstring for a related,
-similarly-measured case (``VectorizedDHT``) that was kept despite losing on every
-benchmark, rather than removed."""
+for why."""
 
 
 def _validate_scaled_hankel_axes(values: Any, axis: int, angular_axis: int) -> None:
