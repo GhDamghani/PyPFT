@@ -102,7 +102,7 @@ class BaseSignal:
     """A frozen polar array, tagged with the ``PolarDomain`` it currently occupies.
 
     Every subclass fixes ``domain`` to one ``PolarDomain`` member and defines only the
-    step methods for that member's own neighbours in ``_POLAR_CHAIN`` -- calling a step
+    step methods for that member's own neighbors in ``_POLAR_CHAIN`` -- calling a step
     method that does not exist on a given subclass is therefore a ``pyright`` error
     on a hand-written chain, not just a runtime one. ``to`` is the dynamic
     counterpart, walking ``_POLAR_CHAIN`` to an arbitrary target domain.

@@ -680,7 +680,7 @@ primitive the numeric path never requires this module for. Key points:
 
 - **One ordered `_POLAR_CHAIN` tuple, no `_LEGAL_MOVES` table.** The chain is a path graph (no branches, no
   cycles), so a transition is legal exactly when it moves one step along `_POLAR_CHAIN` — encoding legality
-  separately would just duplicate it. Each subclass defines only the step methods for its own neighbours
+  separately would just duplicate it. Each subclass defines only the step methods for its own neighbors
   (named after the *destination* domain in full: `to_spatial_angular`/`to_spatial_harmonic`/
   `to_frequency_harmonic`/`to_frequency_angular`, so
   `signal.to_spatial_harmonic().to_frequency_harmonic().to_frequency_angular()` reads as the

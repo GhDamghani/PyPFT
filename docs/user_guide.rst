@@ -279,7 +279,7 @@ physical angle or a harmonic order, changed only by the angular DFT/IDFT.
 ``pypft.BaseSignal``'s four subclasses (``PolarSpatialAngularSignal``,
 ``PolarSpatialHarmonicSignal``, ``PolarFrequencyHarmonicSignal``,
 ``PolarFrequencyAngularSignal``) -- one per ``PolarDomain`` member -- wrap a ``(values,
-grid)`` pair with the domain it currently occupies, and know only the neighbouring
+grid)`` pair with the domain it currently occupies, and know only the neighboring
 domains they may legally step to. Each step method is named after the domain it moves
 *into*, so a hand-written chain reads as the chain itself:
 
