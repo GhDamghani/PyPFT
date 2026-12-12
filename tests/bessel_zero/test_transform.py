@@ -121,7 +121,7 @@ def test_forward_pft_meets_the_accuracy_gate_for_an_even_n_angular():
     assert avg_db < -60.0
 
 
-def test_forward_pft_error_interleaves_between_odd_neighbours():
+def test_forward_pft_error_interleaves_between_odd_neighbors():
     """N2=16's error sits strictly between N2=15's and N2=17's, at N1=383.
 
     Machine-checks the even-N2 Nyquist caveat through the *full* PFT
