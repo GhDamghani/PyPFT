@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "PyPFT"
 version = "0.16.0"
-description = "Polar Fourier transform and discrete Hankel transform toolkit"
+description = "Polar Fourier transforms for radial MRI: Bessel-zero, prolate and NUFFT methods"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "BSD-3-Clause"
@@ -13,7 +13,17 @@ license-files = ["LICENSE"]
 authors = [
   { name = "GhDamghani" },
 ]
-keywords = ["polar-fourier-transform", "scientific-computing", "mri", "fourier", "hankel-transform"]
+keywords = [
+  "polar-fourier-transform",
+  "hankel-transform",
+  "prolate-spheroidal-wave-functions",
+  "nufft",
+  "radial-mri",
+  "mri",
+  "fourier",
+  "gpu",
+  "scientific-computing",
+]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Science/Research",
@@ -24,6 +34,8 @@ classifiers = [
   "Programming Language :: Python :: 3.14",
   "Programming Language :: Python :: 3 :: Only",
   "Topic :: Scientific/Engineering :: Mathematics",
+  "Topic :: Scientific/Engineering :: Medical Science Apps.",
+  "Typing :: Typed",
 ]
 dependencies = [
   # These are the *published* floors: the oldest release of each dependency this
@@ -77,6 +89,7 @@ Documentation = "https://pypft.readthedocs.io"
 Issues = "https://github.com/GhDamghani/PyPFT/issues"
 Source = "https://github.com/GhDamghani/PyPFT"
 PyPI = "https://pypi.org/project/PyPFT/"
+Citation = "https://github.com/GhDamghani/PyPFT/blob/main/CITATION.cff"
 
 [project.optional-dependencies]
 # Applying a plan to a CuPy, PyTorch or other array-API array (pypft.backend). The
