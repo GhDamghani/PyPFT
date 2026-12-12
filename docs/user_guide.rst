@@ -453,6 +453,49 @@ measured MR data, ``epsilon = 1e-3`` with ``R`` the object's radius. The ``pp_01
 ``pp_05`` tutorials walk through the method, and ``cmp_01_comparing_methods`` compares it with
 the Bessel-zero method.
 
+The NUFFT method
+----------------
+
+``pypft.NufftPlan`` joins a ``pypft.PixelGrid`` image to k-space samples at any points:
+a ``UniformPolarGrid``, or the ``PolarPoints`` of golden-angle or other non-uniform
+lines (``pypft.acquisition.radial_lines_to_points``). Its forward map is the operator
+``A f (k_j) = h^2 sum_q f(x_q) exp(-i k_j . x_q)`` over the pixel centers ``x_q`` of side
+``h``; ``nufft_forward``, ``nufft_adjoint`` and ``nufft_exponential_sum`` expose it and its
+relatives directly. ``image_from_kspace`` inverts it one of two ways:
+
+- ``NufftInverse.DENSITY_COMPENSATED`` (DC-NUDFT, the default): ``A^H W y``, the inverse
+  Fourier integral as a quadrature with density weights ``W``, in one adjoint;
+- ``NufftInverse.LEAST_SQUARES`` (LS-NUDFT): conjugate gradients on
+  ``(A^H W A + regularization) f = A^H W y`` from zero, stopped at ``cg_tolerance`` or
+  ``max_iterations`` (``NufftConvergenceWarning``). The system is badly conditioned, and
+  stopping early is part of the method.
+
+.. code-block:: python
+
+   import pypft
+   from pypft.methods import UniformPolarGrid
+   from pypft.nufft import DensityCompensation
+
+   layout = UniformPolarGrid(n_radial=40, n_angular=128, radius=8.0)
+   plan = pypft.NufftPlan(
+       kspace_layout=layout,
+       image_grid=pypft.PixelGrid(height=48, width=48, pixel_size=0.375),
+       density=DensityCompensation.VORONOI,
+   )
+   f = plan.image_from_kspace(values=F)  # F: (40, 128[, batch]) -> (48, 48[, batch])
+   f_points = plan.evaluate_image(x=x, y=y, values=F)  # DC-NUDFT at any points
+
+``DensityCompensation`` picks ``W``: ``CELL_AREA`` (default, the annular sector around
+each sample), ``VORONOI`` (each point's Voronoi cell, for any layout) or ``PIPE_MENON``
+(iterated through the operator). ``NufftImplementation`` picks how ``A`` is computed:
+``FINUFFT`` (the default, ``nufft`` extra), ``CUFINUFFT`` (CuPy and PyTorch CUDA arrays,
+``cuda12`` extra, both inverses on the GPU) or ``NAIVE`` (exact direct sums, slow).
+``tolerance`` bounds the distance to the discrete sum. ``PixelNyquistWarning`` flags
+samples past the pixels' Nyquist frequency ``pi / h``. Unlike the other two methods,
+neither inverse is exact: ``nu_01_operator_and_density`` and ``nu_02_reconstruction``
+measure both on an analytic Gaussian and on the measured cardiac excerpt, and
+``cmp_01_comparing_methods`` sets them beside the prolate and Bessel-zero methods.
+
 The disk cache
 --------------
 
