@@ -16,6 +16,10 @@ is the caller's own choice and is never a PyPFT dependency.
 
 Rule for an apply function written against this seam: no ``np.`` call on its
 input or its result, only ``xp.``, where ``xp = array_namespace(values)``.
+
+``ArrayNamespace`` and ``Array`` are that namespace's and its arrays' static types:
+protocols listing the functions and operations the apply code uses, with the
+array API standard's signatures, so a type checker checks every ``xp.`` call.
 """
 
 from collections.abc import Hashable
@@ -24,6 +28,23 @@ from types import ModuleType
 from typing import Any
 
 import numpy as np
+
+from pypft._array_api import Array, ArrayNamespace, FFTNamespace
+
+__all__ = [
+    "Array",
+    "ArrayNamespace",
+    "BackendUnavailableError",
+    "Device",
+    "FFTNamespace",
+    "GPU_EXTRA",
+    "NUMPY_DEVICE",
+    "array_namespace",
+    "device",
+    "from_numpy",
+    "is_numpy_array",
+    "type_is_array",
+]
 
 #: The optional extra that installs ``array-api-compat``.
 GPU_EXTRA = "gpu"
