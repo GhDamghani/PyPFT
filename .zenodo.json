@@ -1,0 +1,25 @@
+{
+  "title": "PyPFT",
+  "upload_type": "software",
+  "description": "A Python toolkit for the polar Fourier transform (an angular DFT around a discrete Hankel transform), with applications such as reconstructing radially-sampled MR images from k-space.",
+  "creators": [
+    {
+      "name": "GhDamghani"
+    }
+  ],
+  "license": "BSD-3-Clause",
+  "keywords": [
+    "polar-fourier-transform",
+    "hankel-transform",
+    "fourier",
+    "mri",
+    "scientific-computing"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/GhDamghani/PyPFT",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    }
+  ]
+}

@@ -326,6 +326,59 @@ class PFTTrace:
         return tuple(paths)
 
 
+#: The domains a forward trace steps through after its start domain, in order.
+_FORWARD_STEPS: tuple[PolarDomain, ...] = (
+    PolarDomain.SPATIAL_HARMONIC,
+    PolarDomain.FREQUENCY_HARMONIC,
+    PolarDomain.FREQUENCY_ANGULAR,
+)
+
+#: The domains an inverse trace steps through after its start domain, in order.
+_INVERSE_STEPS: tuple[PolarDomain, ...] = (
+    PolarDomain.FREQUENCY_HARMONIC,
+    PolarDomain.SPATIAL_HARMONIC,
+    PolarDomain.SPATIAL_ANGULAR,
+)
+
+
+def _trace(
+    start: BaseSignal,
+    *,
+    steps: tuple[PolarDomain, ...],
+    visualize_steps: bool,
+    visualize_pipeline: bool,
+) -> PFTTrace:
+    """Walk ``start`` one domain at a time through ``steps``, recording each signal.
+
+    :param start: The signal the trace starts from.
+    :type start: pypft.bessel_zero.domains.BaseSignal
+    :param steps: The domains to visit after ``start``'s own, each one step along
+        the chain from the previous.
+    :type steps: tuple[PolarDomain, ...]
+    :param visualize_steps: Whether to render one figure per domain.
+    :type visualize_steps: bool
+    :param visualize_pipeline: Whether to render one holistic mosaic figure.
+    :type visualize_pipeline: bool
+    :returns: The traced result, its ``values`` those of the last signal.
+    :rtype: PFTTrace
+
+    """
+    signals = [start]
+    for domain in steps:
+        signals.append(signals[-1].to(domain=domain))
+    figures, figure_labels = _trace_figures(
+        signals=tuple(signals),
+        visualize_steps=visualize_steps,
+        visualize_pipeline=visualize_pipeline,
+    )
+    return PFTTrace(
+        values=signals[-1].values,
+        signals=tuple(signals),
+        figures=figures,
+        figure_labels=figure_labels,
+    )
+
+
 def trace_kspace_from_image(
     values: np.ndarray,
     grid: BesselZeroGrid,
@@ -364,18 +417,13 @@ def trace_kspace_from_image(
 
     """
     _type_is_bessel_zero_grid(value=grid)
-    start = PolarSpatialAngularSignal(values=values, grid=grid, batch_axis=batch_axis)
-    harmonic = start.to_spatial_harmonic()
-    frequency = harmonic.to_frequency_harmonic()
-    end = frequency.to_frequency_angular()
-    signals = (start, harmonic, frequency, end)
-    figures, figure_labels = _trace_figures(
-        signals=signals,
+    return _trace(
+        start=PolarSpatialAngularSignal(
+            values=values, grid=grid, batch_axis=batch_axis
+        ),
+        steps=_FORWARD_STEPS,
         visualize_steps=visualize_steps,
         visualize_pipeline=visualize_pipeline,
-    )
-    return PFTTrace(
-        values=end.values, signals=signals, figures=figures, figure_labels=figure_labels
     )
 
 
@@ -417,16 +465,11 @@ def trace_image_from_kspace(
 
     """
     _type_is_bessel_zero_grid(value=grid)
-    start = PolarFrequencyAngularSignal(values=values, grid=grid, batch_axis=batch_axis)
-    harmonic = start.to_frequency_harmonic()
-    space = harmonic.to_spatial_harmonic()
-    end = space.to_spatial_angular()
-    signals = (start, harmonic, space, end)
-    figures, figure_labels = _trace_figures(
-        signals=signals,
+    return _trace(
+        start=PolarFrequencyAngularSignal(
+            values=values, grid=grid, batch_axis=batch_axis
+        ),
+        steps=_INVERSE_STEPS,
         visualize_steps=visualize_steps,
         visualize_pipeline=visualize_pipeline,
-    )
-    return PFTTrace(
-        values=end.values, signals=signals, figures=figures, figure_labels=figure_labels
     )

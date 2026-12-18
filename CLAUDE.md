@@ -19,8 +19,7 @@ uniform-polar-to-grid bridge, and the `check_adequacy`/`check_nyquist_adequacy` 
 strategy implementations, accepting a single `(radial, angular)` sample or a `(radial, angular, batch)`
 batch of them),
 `src/pypft/bessel_zero/domains.py` (`PolarDomain`/`BaseSignal`, the typed legal-move shell over `transform.py`'s numerics),
-`src/pypft/ring.py` (the ring-consistent route, the accurate but only approximately invertible alternative
-to the exact path), `src/pypft/acquisition/` (experimental radial k-space
+`src/pypft/prolate/` (the prolate method, the PPFT), `src/pypft/acquisition/` (experimental radial k-space
 converted into PyPFT's uniform polar layout: per-array-layout readers, a selection of a single sample or a
 batch), `src/pypft/samples/` (downloads test samples
 too large to commit from their public sources), `src/pypft/viz.py` (`plot_signal`/`BaseSignal.plot`,
@@ -47,11 +46,12 @@ Dependency management is via **uv** (`uv.lock` is committed). PyPFT supports eve
 per-interpreter wheel floors via `python_version` markers (oldest release with a cp3XX wheel on all three
 OSes; the table lives in `pyproject.toml`'s comments), no upper bounds; `[tool.uv]
 constraint-dependencies` pins the dev environment to exactly those floors (uv-only, never in wheel
-metadata). matplotlib's 3.12 floor is `3.8.1`, not the first-cp312-wheel `3.7.3`, because pyright needs its
-inline type hints. `pytest`'s `filterwarnings` also ignores pyparsing-3.3's camelCase deprecation warning,
+metadata). The 3.12 floors are the first releases built against NumPy 2 (`numpy 2.0.0`,
+`scipy 1.13.0`, `matplotlib 3.8.4`, `numba 0.60.0`; extras `cupy-cuda12x 13.2.0`, `torch 2.4.0`): NumPy
+2.0 is the first whose module is an array-API namespace, and it breaks the C ABI. `pytest`'s `filterwarnings` also ignores pyparsing-3.3's camelCase deprecation warning,
 which every matplotlib before 3.11 triggers internally. Code must stay 3.12-compatible (no PEP 649
 unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases locally:
-`uv pip install --no-config --upgrade matplotlib numba llvmlite numpy opencv-python-headless scipy`, then
+`uv pip install --no-config --upgrade finufft matplotlib numba llvmlite numpy opencv-python-headless scipy`, then
 `./scripts/Invoke-QualityGate.ps1 -NoSync`.
 
 - Set up a fresh clone in one step: `./scripts/Install-DevEnvironment.ps1 [-SkipSamples]` (`uv sync`,
@@ -73,11 +73,13 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
 - Format/lint/type-check: `uv run black src tests benchmarks scripts`,
   `uv run isort src tests benchmarks scripts`, `uv run flake8 src scripts` (only `src` and `scripts` are
   linted — `--extend-select=D1` in `pyproject.toml` enforces missing-docstring checks via
-  `flake8-docstrings`), `uv run pyright`, `uv run vulture src scripts`.
+  `flake8-docstrings`), `uv run pyright`, `uv run lint-imports` (import-linter's
+  `[tool.importlinter]` contracts: the methods are independent of each other, and no shared
+  module imports one; only `pypft/__init__.py` re-exports them), `uv run vulture src scripts`.
 - Run the whole quality gate at once (what CI runs): `./scripts/Invoke-QualityGate.ps1` — fetching
   missing test samples (`python -m pypft.samples --directory tests/samples --cache-directory
   .local_files/samples`), pytest (fast tier), black `--check`, isort `--check-only`, flake8, pyright,
-  vulture, `sphinx-build -W`, `uv build`, in that order, stopping at the first failure. There is no
+  lint-imports, vulture, `sphinx-build -W`, `uv build`, in that order, stopping at the first failure. There is no
   `nbmake` step: the docs build executes every notebook with `nb_execution_raise_on_error = True`. Its
   `cache` mode re-executes only notebooks whose content changed, so after a `src/` change run
   `./scripts/Test-Notebooks.ps1` (standalone; `tests.yml` runs it on every leg) or clear
@@ -90,31 +92,49 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
 - Run the symbolic proofs: `uv run --group proofs python proofs/run_proofs.py [--fast]`. `proofs/`
   (tracked, top level, not in the wheel) holds SymPy certificates of the prolate method's identities,
   importing nothing from `src/pypft`; `proofs/README.md` explains claims, the five proof styles and the
-  five controls (deliberately false claims that must fail). The `proofs` dependency group (`sympy`,
-  `mpmath`) is not in a plain `uv sync`; `tests/test_proofs.py` runs the claims tagged `fast` and is
-  skipped without SymPy. CI never installs the group, so the proofs run only locally, by hand: they certify fixed paper identities and do not change with the code. Equation numbers come from an
-  optional `proofs/equations.json` the paper build writes. `proofs/` is black/isort
-  formatted but excluded from flake8 and pyright (SymPy's stubs do not type its operators).
+  six controls (deliberately false claims that must fail). Four claim modules by topic
+  (`claims_bessel.py`, `claims_function_space.py`, `claims_prolates.py`, `claims_discrete.py`), run
+  in `run_proofs.CLAIM_MODULES` order, each control after its claim; shared SymPy code in
+  `sympy_helpers.py`. Tracked files under `proofs/` (and their test and PRs) never mention the white
+  paper: no section numbers, no `<<key>>` syntax, no "paper". Every claim has a unique `name` (its
+  `equation` key, `<key>/<variant>`, `<name>/control`) that its function is named after (`/` ->
+  `__`, `-` -> `_`, enforced by `registry.py`), a `Style`, a `scope`, `tested_by`, and a docstring
+  whose first paragraph is its `statement`. `run_proofs.py`: `--list`, `--name PATTERN`,
+  `--markdown` (the README's claim table, which `tests/test_proofs.py` checks: regenerate it after
+  any claim change, then run `prettify_markdown_tables.py`). The `proofs` dependency group
+  (`sympy`, `mpmath`) is not in a plain `uv sync`; `tests/test_proofs.py` runs the claims tagged
+  `fast` and is skipped without SymPy. CI never installs the group, so the proofs run only
+  locally, by hand: they certify fixed identities and do not change with the code. Display numbers
+  come from an optional, gitignored `proofs/equations.json` the white paper's local build writes.
+  `proofs/` is black/isort formatted but excluded from flake8 and pyright (SymPy's stubs do not
+  type its operators).
 - Regenerate the package's Mermaid class diagram: `uv run python scripts/make_class_diagram.py
   [--output <path>]` — parses `src/pypft` with `ast` (nothing is imported, stdlib only), printing to
   stdout by default. `--no-private` gives the public-API view, `--no-module-functions` the pure-class
   view. Dev tooling like the benchmarks: not part of `uv run pytest` or the quality gate, and the
   diagram is not committed anywhere, so nothing goes stale when `src/` changes.
 - Regenerate the README figures: `uv run python scripts/make_readme_figures.py [--output-dir <path>]`
-  (needs the downloaded MD-CNN sample; ~20 s for the ring-route reconstruction) writes
+  (needs the downloaded MD-CNN sample; ~15 s, mostly building the prolate plan) writes
   `docs/_static/readme/` -- `cardiac.png` (coil-0 k-space disk cropped to the radius every spoke
-  reaches, next to `inverse_pft_ring`'s root-sum-of-squares image), `maze_pipeline.png` (the maze
+  reaches, next to a `ProlatePlan`'s root-sum-of-squares image, `R = 160` px, `epsilon = 1e-3`, cropped
+  to the object disk), `maze_pipeline.png` (the maze
   fixture's four domains, magnitude only, frequency side on a 4-decade log scale) and
   `pipeline_light.svg`/`pipeline_dark.svg` (one per GitHub theme, picked by `<picture>`). `README.md`
   references them by `raw.githubusercontent.com/.../main/...` URLs so they also render on PyPI;
   re-run and commit the images when a figure's code changes. Not part of the gate.
 - Regenerate the regression fixtures: `uv run python scripts/make_regression_fixtures.py
   [--check] [--family NAME ...]` writes `tests/regression/*.json` (decision A12: an expensive
-  reference is computed once and stored). Four families, each a `compute_*` function in the
+  reference is computed once and stored). Nine families, each a `compute_*` function in the
   script and one file with its inputs, the producing `pypft` version and its values:
   `forward_errors` (Gaussian dB errors over eight grids up to 64x766), `kernel_oracle`
   (`tests/oracles`' kernel matrix applied to a seeded input at 32x12), `adequacy_fit_points`
-  (`check_adequacy`'s nine relative L2 points) and `maze_uniform_difference`. Tests read them
+  (`check_adequacy`'s nine relative L2 points), `maze_uniform_difference`, `prolate_nystrom`
+  (Nystrom `|c mu|` at `c = 40`), `ppft_brute_force` (`tests/oracles/ppft_brute_force.py`'s
+  quadrature image of a seeded model k-space at `c = 16`) and `prolate_md_cnn_closure` (the
+  MD-CNN sample's closure under a `ProlatePlan`, `R = 160` px, `epsilon = 1e-3`: 0.0954, ~12 s,
+  needs the downloaded sample), `nufft_gaussian` (both NUFFT inverses' relative L2 on the
+40x128 Gaussian, every density) and `nufft_md_cnn_round_trip` (the DC-NUDFT round trip, 0.102,
+needs the sample). A `Family` may carry its own `rtol`. Tests read them
   via `tests/fixture_store.py` (imports the script with `importlib`, which itself puts the repo
   root on `sys.path` to import `tests.fixtures`/`tests.oracles`); fast tests compare current
   output on cheap inputs, and `tests/test_regression_fixtures.py`'s slow test recomputes every
@@ -136,11 +156,7 @@ unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases 
   `notebooks/bz_03_domains.ipynb`, loaded with `plt.imread`, feeds `kspace_from_image` directly),
   `maze_uniform_polar.tif` (same format, goes through `resample_uniform_polar` first; its `kspace_from_image`
   is within 7.8e-3 relative L2 of the on-grid fixture's), `maze_cartesian.png` (`render_cartesian`'s
-  display) and `maze_source.png` (the same maze evaluated on a pixel grid). A third sampler,
-  `sample_maze_rings(maze, *, grid, ..., n_quadrature=DEFAULT_RING_QUADRATURE)` (1024 angles), returns the
-  maze's complex spatial harmonics on each harmonic's own true rings (the ring route's input, `[0, 255]`
-  scale) and writes **no** file: `maze_polar.tif` stays the only maze fixture. At the default 576x48 grid
-  it takes ~18s. The default grid triggers
+  display) and `maze_source.png` (the same maze evaluated on a pixel grid). The default grid triggers
   `check_adequacy`'s `AdequacyWarning` (predicted 0.43 > 0.25): expected, since the grid is fixed by the
   committed fixture, and `tests/test_make_maze.py` wraps `main()` in `pytest.warns`. The grid
   size is bounded by `jn_zeros` cost: 576x48 takes ~8s, 784x96 ~70s. The defaults reproduce the
@@ -206,8 +222,8 @@ branch is develop", `pull_request_target`, checks out nothing) fails a pull requ
 unless its head is `develop` of this repository. `Build-Distribution.ps1 -Tag` also fails unless
 the tag's commit is on `origin/main` (`publish.yml` checks out full history for it).
 
-Read the Docs builds pull requests into `main` only: `.readthedocs.yaml`'s `post_checkout` job asks
-GitHub's API for the pull request's base and exits 183 (cancel) when it is `develop`.
+Read the Docs builds no pull requests (switched off in its project settings), so no pull request
+carries its status; the quality gate's `sphinx-build -W` step is every pull request's docs check.
 
 No inline shell logic lives in the YAML, so a red CI leg is always reproducible locally (the two
 exceptions only compare event fields).
@@ -246,10 +262,11 @@ push to `main` or `develop`. Implementation details:
 `src/pypft/__init__.py` re-exports the public surface, listed in `__all__` (which keeps `flake8`'s
 `F401` satisfied for a pure re-export module): the axis vocabulary, the DHT API, the geometry
 functions, `pypft.methods` (`PolarFourierPlan`, `PolarSampleLayout`, `PolarPoints`,
-`UniformPolarGrid`), the generic viz (`plot_polar`, `render_cartesian`), the ring-route API, and the
+`UniformPolarGrid`, `PixelGrid`), the three plans (`BesselZeroPlan`, `ProlatePlan`, `NufftPlan`; every other name of the prolate and NUFFT methods stays under `pypft.prolate`/`pypft.nufft`), the generic viz (`plot_polar`, `render_cartesian`), and the
 Bessel-zero method's everyday names (`BesselZeroGrid`, `BesselZeroPlan`, `LimitKind`, the samplers
 and resamplers, the domain signals, `plot_signal`, `render_signal`, `PFTTrace`,
-`trace_kspace_from_image`/`trace_image_from_kspace`). `pypft.bessel_zero.__all__` additionally
+`trace_kspace_from_image`/`trace_image_from_kspace`), and the disk cache's `cache_directory`/
+`clear_cache`. `pypft.bessel_zero.__all__` additionally
 lists its warnings/errors (`AdequacyWarning`, `NyquistWarning`, `AngularUpsamplingWarning`,
 `RadiusCoverageError`) and plumbing (`scaled_hankel`, `Direction`, `PFTImplementation`), which stay
 off the top level: filtering a warning is an opt-in developer action, and `scaled_hankel` is the
@@ -263,7 +280,11 @@ package per method (`bessel_zero/`; `prolate/` next). Each method is a frozen, h
 built from its parameters that satisfies `pypft.methods.PolarFourierPlan` **structurally** (no
 inheritance): `image_layout`/`kspace_layout` (`PolarSampleLayout`: `radii` `(radial, angular)`,
 `angles` `(angular,)`) and `kspace_from_image`/`image_from_kspace(values, *, batch_axis)` --
-forward is image to k-space. Method extras stay on the method (`BesselZeroGrid.check_adequacy()`,
+forward is image to k-space. A method that reconstructs onto pixels uses a
+`PixelGrid(height, width, pixel_size)` as its `image_layout` (arrays `(rows, cols[, batch])`;
+pixel `(row, col)` at `((col - width/2), (row - height/2)) * pixel_size`, `cartesian_to_polar`'s
+center; per-pixel `x`/`y`/`radii`/`angles`). The `nufft` extra installs `finufft>=2.4.0` (py3-none
+wheels, one floor for every CPython; 2.3.x imports `packaging` undeclared). Method extras stay on the method (`BesselZeroGrid.check_adequacy()`,
 the domain chain). Names keep `Polar`: a cylindrical/spherical system gets its own Protocol rather
 than a dimension-neutral rename. `bessel_zero/` holds `grid.py` (`BesselZeroGrid`, its
 `space_layout`/`frequency_layout`, `check_adequacy`/`check_nyquist_adequacy` methods),
@@ -273,6 +294,122 @@ implementation)`), `domains.py`, and `viz.py` (signal wrappers over the generic 
 aliases of the old `PolarGrid`/`forward_pft`/`inverse_pft`/`check_adequacy(grid)` names exist.
 Tests mirror it under `tests/bessel_zero/`.
 
+## Architecture: the prolate method (`src/pypft/prolate/`)
+
+The PPFT (white paper `.local_files/prolate_pft/`, App. B the implementer's brief). Building
+blocks: `zernike_radial` (private `_ZernikeImplementation`), `prolates(order, space_bandwidth, *, epsilon,
+implementation, mu)` -> `Prolates` (`ProlateImplementation`: `NAIVE` Nystrom reference,
+`TRIDIAGONAL` default; `MuImplementation`), cached by every argument. `ProlatePlan(kspace_layout:
+UniformPolarGrid, *, object_radius, epsilon, n_max=None, image_grid=None, implementation)`
+(`_plan.py`) is a frozen, hashable `PolarFourierPlan`; every matrix is built on construction
+(`BuildImplementation`, `_build.py`: `NAIVE` serial, `THREADED` default, one order per CPU at
+a time on a thread pool, bit-identical; the cardiac `c = 500` plan takes 2.7 s threaded vs 12.7 s
+serial, mostly one thin SVD per fit giving both the fit and its condition; the image matrix is
+`i^n` times a real matrix, so its fit is a real SVD times `i^-n`). Plans with at least
+`PLAN_DISK_CACHE_MINIMUM_DIMENSION` (1000) coefficients go to the disk cache (below;
+`_build.py`'s `build_orders` owns the per-order build and the cache round trip, the plan
+only the truncation decision); `build` and
+`cache` are `compare=False` fields. Key points:
+
+- **The model disk is the last ring**: `k_max = (N1 - 1) * radius / N1`, rings at `j / (N1 - 1)`,
+  space-bandwidth number `c = k_max R`; `evaluate_kspace` treats the last ring as inside however it rounds
+  (`DISK_EDGE_TOLERANCE`). `n_c = min(n_top, n_max, (N2 - 1) // 2)`.
+- **Four maps**, block diagonal after the angular DFT (`/ N2`): `analyze` (ring fit `P_n`, weights
+  the rings' cells in `u du`), `synthesize_kspace` (`Phi_n`), `synthesize_image` (`G_n`, closed
+  form via Noll's identity, constant `k_max^2 / (2 pi) i^|n|`), `analyze_image` (`G_n^+`, weights
+  `r`). `image_from_kspace = G A`, `kspace_from_image = S G^+`; `evaluate_image`/`evaluate_kspace`
+  at any points; `closure` is `||S A x - x|| / ||x||` (not accuracy). `ProlateSpectrum` holds
+  `(H, K_max[, batch])` coefficients, zero-padded past each `K_n`.
+- **Default image grid**: `2 n_c + 1` spokes, out to `image_radius_factor(epsilon) * R` (1.5 at
+  `epsilon >= 1e-3`, 2 at `1e-6`, 4 at `<= 1e-12`, measured: smaller `epsilon` keeps prolates that live farther
+  out), `max(ceil(1.05 q), ceil(q) + 3)` rings, `q = k_max r_img / pi` (the margin matters at small
+  `c`).
+- **Warnings**: `AngularTruncationWarning` when the spokes cut harmonics the prolates have (not when
+  `n_max` already cuts them); `ProlateAdequacyWarning` when any ring or image fit's condition
+  exceeds `CONDITION_LIMIT` (10), naming `minimum_rings(space_bandwidth, epsilon)` (the sampling law,
+  interpolated in `log10(epsilon)`) and the largest object radius the rings support
+  (`maximum_space_bandwidth(n_radial, epsilon) / k_max`, the law solved for `c`).
+  `minimum_spokes(space_bandwidth, epsilon)` is `2 n_top + 1` (bisection over the order). The white paper's own 40x128 Gaussian warns (condition 317)
+  yet reconstructs to 3.6e-14. A harmonic with more prolates than rings or image rings raises.
+- **Apply strategies** (`_apply.py`, `ApplyImplementation`): `NAIVE` (per-call weighted `lstsq`),
+  `PRECOMPUTED`, `STACKED` (zero-padded stacks, one batched matmul; default, numbers in its
+  docstring), `NUMBA` (parallel loops skipping the padding; slower than `STACKED`, shipped
+  anyway). `STACKED` alone (`ARRAY_API_APPLY_IMPLEMENTATIONS`) also takes any array-API
+  array: the four maps and `image_from_kspace`/`kspace_from_image` run on its library and
+  device, the angular DFT as the array API's `fft` plus an index gather (a dense phase
+  matrix made a GPU batch of 8 slower than 8 single calls: consumer GPUs run float64
+  slowly), the stacks and indices copied per `(plan, side, namespace, device)` by the
+  `lru_cache`d `_device_operands`; `ProlateSpectrum` then holds
+  that library's array. `closure`, `evaluate_*`, `from_flat`/`flat` stay NumPy only.
+- **Image at any point** (`evaluate_image(..., implementation=ImageImplementation)`):
+  `BESSEL_SERIES` (Noll's identity everywhere) or `DISK_PROLATES` (default: inside `r <= R`
+  the stretched prolate `k_max^2/(2 pi) i^|n| mu phi(r/R)`, Bessel-free, the series past
+  it; 2.5x faster on 256^2 pixels, agree to 1e-13). Tests: `tests/prolate/test_plan.py` (~1.4 s; every exact property over every
+  strategy, analytic Gaussian, compact projection, energies, rotation, brute-force oracle fixture).
+
+## Architecture: the NUFFT method (`src/pypft/nufft/`)
+
+The operator (`_functions.py`, `_operator.py`): `A f (k_j) = h^2 sum_q f(x_q) exp(-i k_j . x_q)` from a
+`PixelGrid` image to a `PolarSampleLayout`'s points (`kspace_points`: `r cos a`, `r sin a`, `y`
+down the rows). `nufft_forward` (`A`), `nufft_adjoint` (`A^H`, with the `h^2`) and
+`nufft_exponential_sum` (`sum_j c_j exp(+i k_j . x)` at any points, no `h^2`), each
+`(rows, cols[, batch])`/`(radial, angular[, batch])`, float32/real promoted to `complex128`.
+`NufftImplementation`: `NAIVE` (chunked direct sums, exact, ~7 s at 128^2 x 128^2) and `FINUFFT`
+(default, ~6 ms; types 2/1/3; modes are pixel indices, so frequencies become `k h` folded into
+`[-pi, pi)`, an odd size's half-pixel offset is a per-point phase, finufft's first dimension
+is rows; batch = `n_trans`; `NufftUnavailableError(ImportError)` names the `nufft` extra) and
+`CUFINUFFT` (`cufinufft`, in the `cuda12` extra only: its wheels link CUDA 12's `cudart`/`cuFFT`,
+floor 2.5.0, the first whose Windows DLL loads; takes CuPy arrays and PyTorch CUDA tensors, returned in
+their own library and device, NumPy through CuPy and back; `cufinufft.Plan`s with their points
+cached per points/shape/batch/library/device, `CUFINUFFT_GPU_METHOD = 1` (point-driven spreading,
+2.5x faster on center-crowded polar points); batch of 8 at 128^2: forward 2.0 ms vs `FINUFFT`'s 9.7).
+Strategies other than `CUFINUFFT` raise `TypeError` for a non-NumPy array (`takes_array_api`).
+`tolerance` bounds the distance to the discrete sum, not to the continuous transform. Tests:
+`tests/nufft/test_operator.py` against `tests/oracles/nudft.py`'s dense matrix (even and odd
+grids, frequencies past the pixel Nyquist), adjointness, linearity, batches, an off-center
+Gaussian; `tests/nufft/test_backends.py` (GPU against `FINUFFT`, skipped without `cufinufft`, CuPy and
+a device; `tests/nufft/strategies.py` holds the shared skips); benchmark
+`benchmarks/bench_nufft.py`/`run_nufft_benchmarks.py` (`test_bench_batch_by_library`). Locally
+`cufinufft` needs CUDA 12's `bin` registered with `os.add_dll_directory` (Python ignores `PATH`
+for DLL dependencies): an untracked `.pth` in `.venv` does it, and `uv sync` removes cufinufft. Import-linter
+treats it as a third independent method.
+
+`NufftPlan(kspace_layout, image_grid, *, inverse, density, regularization, max_iterations,
+cg_tolerance, tolerance, implementation)` (`_plan.py`) is the `PolarFourierPlan`
+(`image_layout` is the `PixelGrid`): forward is `A`; `NufftInverse.DENSITY_COMPENSATED`
+(DC-NUDFT, default) is `A^H W y`, `W = w / (h^2 (2 pi)^2)`; `LEAST_SQUARES` (LS-NUDFT) is CG on
+`(A^H W A + regularization) f = A^H W y` from zero, per batch column, written with `xp.` only (both
+maps run on the GPU with `CUFINUFFT`; `evaluate_image` and the weights stay NumPy), `NufftConvergenceWarning`
+at `max_iterations` (100). `evaluate_image` (DC only) at any points. `PixelNyquistWarning`
+when a sample's `|kx|` or `|ky|` exceeds `pi / h`. `DensityCompensation` (`_density.py`):
+`CELL_AREA` (default; annular sectors, the paper's weights), `VORONOI` (merged duplicate
+points share a cell; a guard ring closes the outer cells), `PIPE_MENON` (20 iterations through
+the operator with a Gaussian image window of std a quarter of the grid side, which keeps the
+kernel positive; worse than `CELL_AREA` on uniform polar data). The LS-NUDFT system is very
+ill-conditioned: early-stopped CG lands far closer to the truth (9.2e-7 on the 40x128 Gaussian)
+than an exact `lstsq` (8.9e-4 on the white paper's grid), and its last digits vary with
+finufft's threading, hence `NUFFT_RECOMPUTE_RTOL`. Tests: `tests/nufft/test_plan.py`.
+
+## Architecture: the disk cache (`src/pypft/cache.py`)
+
+Parameter-determined arrays are stored as `.npz` (`allow_pickle=False`) under
+`cache_directory()`: `CACHE_DIRECTORY_VARIABLE` (`PYPFT_CACHE_DIR`) when set, else the platform's
+per-user cache directory plus `CACHE_APP_NAME` (`%LOCALAPPDATA%\pypft\Cache`,
+`~/Library/Caches/pypft`, `$XDG_CACHE_HOME`/`~/.cache` + `pypft`), stdlib only. **On by
+default**; `clear_cache()` deletes the directory; both are re-exported at the top level.
+`load_arrays`/`store_arrays(namespace, key, ...)`: file = sha256 of `(namespace, installed pypft
+version, CACHE_FORMAT_VERSION, key)` (raise the format version whenever a stored layout changes,
+since dev builds share one version string), written to a `mkstemp` `.part` file and
+`os.replace`d; unreadable/unwritable files warn `CacheWarning` and compute instead. Two users:
+`pypft.dht._cached` (namespace `dht_kernel`, kernels of size >= `KERNEL_DISK_CACHE_MINIMUM_SIZE`
+128, under the in-memory `lru_cache`, so `CACHED_BESSEL` and the Bessel-zero kernel
+stack all benefit; `NaiveDHT` stays uncached) and `ProlatePlan` (namespace `prolate_plan`: per
+order the prolates' `zernike`/`mu` and both real fits, the conditions and the truncation flag;
+matrices are recomputed on read, warnings re-emitted at the same stacklevel). `tests/conftest.py`
+points `PYPFT_CACHE_DIR` at a session temp directory deleted at the end; tests of the cache use
+`monkeypatch.setenv` on `tmp_path`. Tests: `tests/test_cache.py`, `tests/prolate/test_build.py`,
+`tests/dht/test_disk_cache.py`; benchmark: `bench_prolate.py`'s `test_bench_build*` groups.
+
 ## Architecture: the array-API seam (`src/pypft/backend.py`)
 
 Plans are built on the CPU in `float64` NumPy (SciPy has no other backend); applying
@@ -281,8 +418,25 @@ device. `backend.array_namespace(value)` returns `numpy` itself for a NumPy arra
 (nothing optional imported: the CPU path is unchanged, benchmarked against `develop`)
 and `array-api-compat`'s namespace otherwise; `device` (a hashable `Device`, keyed by
 the native device or, for CuPy's unhashable one, its type and `repr`), `type_is_array`,
-`from_numpy` complete it. `array-api-compat` is the optional `gpu` extra (floor `1.9`, pinned in
-`constraint-dependencies`); without it a non-NumPy array raises
+`from_numpy` complete it. Its static types live in the private `src/pypft/_array_api.py`,
+re-exported from `backend`: `ArrayNamespace` (what `array_namespace` returns: every
+`xp.` name the apply code uses, array-API signatures, attributes `Final` so a module can
+satisfy it) and `Array` (the attributes and operators used, plus `__array__` so NumPy's
+types accept one). Grow them when apply code needs a new name. The `numpy` module (2.0+,
+why the 3.12 floor is NumPy 2) satisfies `ArrayNamespace` structurally and NumPy's and
+`array_api_strict`'s arrays satisfy `Array`, checked by pyright in
+`tests/test_backend_typing.py`; `array_api_strict`'s module cannot (its functions take
+its own array class). A parameter NumPy's stubs restrict to `ndarray` (`astype`,
+`moveaxis`) is `Any`, and reductions take only the arguments PyPFT passes (newer NumPy
+stubs split them into overloads): check pyright on the floor and on latest NumPy after
+changing a signature. vulture excludes the module. `array-api-compat` is the optional `gpu` extra (floor `1.9`, pinned in
+`constraint-dependencies`); the accelerator extras `cuda12`/`cuda13`/`rocm`/`torch` add
+`pypft[gpu]` plus `cupy-cuda12x`/`cupy-cuda13x`/`cupy-rocm-7-0`/`torch` at per-CPython wheel
+floors (table in `pyproject.toml`; `rocm`
+experimental: never run on an AMD GPU), and
+`scripts/Test-ExtrasResolve.ps1` (run by `ci.yml` after the gate and by `publish.yml` before
+the build, ~5 s, `--no-config`) resolves every extra on every supported CPython for Linux,
+Windows and macOS 14 (`MACOSX_DEPLOYMENT_TARGET`; finufft has no macOS 13 arm64 wheel); without it a non-NumPy array raises
 `BackendUnavailableError(ImportError)` naming the extra. Rule inside an apply function:
 `xp.` only, never `np.`, on the input or result. So far only `scaled_hankel`'s
 `STACKED_KERNEL` is written this way (`ARRAY_API_PFT_IMPLEMENTATIONS`): its stack is
@@ -322,13 +476,13 @@ points:
   against a `BesselZeroGrid`), and `value_has_ndim_in(value, ndims)` (general-purpose rank check). The polar
   layer's "a single sample or a batch" rank check is `pypft.axes._value_is_polar_sample_or_batch` (built
   on `value_has_ndim_in` with `POLAR_SAMPLE_NDIM`), shared by `kspace_from_image`/`image_from_kspace`,
-  `pypft.bessel_zero.BaseSignal`, `resample_uniform_polar` and `pypft.ring`; `scaled_hankel` accepts any rank
+  `pypft.bessel_zero.BaseSignal` and `resample_uniform_polar`; `scaled_hankel` accepts any rank
   (`value_is_at_least_1d` plus its two distinct named axes). `MatplotlibValidator` (`type_is_axes`, `type_is_figure`) covers
   `pypft.viz`'s `Axes`/`Figure` arguments and its `PFTTrace.figures` field, ordered before `NumpyValidator`
-  (third-party classes are alphabetical: `matplotlib` before `numpy`). `IntValidator.value1_is_less_than_value2`,
+  (third-party classes are alphabetical: `matplotlib` before `numpy`). `BoolValidator.type_is_bool` validates `ProlatePlan.cache`. `IntValidator.value1_is_less_than_value2`,
   `StrValidator.type_is_str` and `MappingValidator.type_is_mapping` (`collections.abc.Mapping`) validate
   `pypft.acquisition`'s selections; `PathValidator.value_has_suffix_in` (case-insensitive suffix set)
-  validates `pypft.acquisition`'s array files. `tests/utils/test_validators.py` covers those four only.
+  validates `pypft.acquisition`'s array files. `tests/utils/test_validators.py` covers those five only.
 - Methods are named `type_is_<typename>` (type-validators, raise `TypeError`) or
   `value_<is|has|should|...>_<condition>` (value-validators, raise `ValueError`, or an `OSError` subclass
   for filesystem-state checks like "path writable").
@@ -440,13 +594,11 @@ the instance, since the underlying `pypft.dht.sample_points` call is already mem
   `grid.R > radius`, `NotImplementedError` for band-limited grids, and warns
   `AngularUpsamplingWarning(UserWarning)` when the data has fewer spokes than the grid. Both classes are
   reachable via `pypft.bessel_zero.grid.*` only, like `AdequacyWarning`. Tests: `tests/bessel_zero/test_resample.py`. Its input
-  checks live in the private `_validate_uniform_polar(values, grid, radius, *, caller)`, shared with
-  `pypft.ring`'s uniform samplers so all accept exactly the same input; its `extent`/`extent_name`
-  keywords name what must fit inside `radius` (`grid.R` on the space side, `max(grid.rho)` on the
-  frequency side). Its required keyword `stacklevel` is 4 everywhere: both public resamplers go through
-  `_resample_uniform_polar_onto`, and every ring entry point through `_sample_harmonics_uniform_polar`, so
-  the `AngularUpsamplingWarning` points at the user's line on every path — pinned by
-  `tests/test_ring.py::test_angular_upsampling_warning_points_at_the_callers_line`.
+  checks live in the private `_validate_uniform_polar(values, grid, radius, *, extent, extent_name,
+  caller)`; `extent`/`extent_name` name what must fit inside `radius` (`grid.R` on the space side,
+  `max(grid.rho)` on the frequency side). Both public resamplers go through `_resample_uniform_polar_onto`,
+  so `_UPSAMPLING_STACKLEVEL` (4) points the `AngularUpsamplingWarning` at the user's line — pinned by
+  `tests/bessel_zero/test_resample.py::test_angular_upsampling_warning_points_at_the_callers_line`.
 - **`resample_uniform_polar_frequency(values, grid, *, radius)`** is the frequency-domain counterpart (uniform
   polar k-space, `radius` in radians per unit of `grid.R`) onto `grid.rho`/`grid.psi`: `image_from_kspace`'s input.
   The private helpers `_resample_matching_spokes`/`_resample_other_spokes` take the target radii
@@ -524,52 +676,6 @@ is introduced here, only composition. Key points:
   Shepp-Logan phantom (`shepp_logan_phantom`, no binary test asset) used for a qualitative round-trip check,
   since the Gaussian oracle alone is circularly symmetric and would not catch every axis mix-up.
 
-## Architecture: the ring-consistent route (`src/pypft/ring.py`)
-
-The **exact path** (`kspace_from_image`/`image_from_kspace`, the domain chain) stays the default everywhere — notebooks'
-main line, quickstart, fixtures. `pypft.ring` is the clearly labeled alternative for accuracy against the
-continuous transform: it avoids the spoke-to-harmonic identification on both sides, with no new DHT/DFT
-kernel. Rationale, measurements and the trade-off: `DESIGN_NOTES.md`, "PFT: the exact path and the
-ring-consistent route." Key points:
-
-- **Three stages.** (1) *True rings in*: `sample_harmonics_cartesian(image, grid, *, n_quadrature=None)`
-  (bilinear `cv2.remap` at `n_quadrature` angles per ring, `sample_cartesian`'s convention; default
-  `max(n_angular, ceil(2*pi*R))`, `R` in pixels) or `sample_harmonics_uniform_polar(values, grid, *,
-  radius)` (radial `CubicSpline` onto each order's `grid.r` row, quadrature over the data's own spokes —
-  no angular interpolation) return a spatial-harmonic array on `angular_dft`'s scale (×`n_angular`), the
-  values of a `PolarSpatialHarmonicSignal`. (2) the existing `scaled_hankel`. (3) `evaluate_frequency`
-  evaluates each `F_n` at every spoke's own `rho_qm` through the DHT's Fourier-Bessel expansion and sums
-  `(1/N2) sum_n F_n e^{i n psi_q}`; `evaluate_space` is the space-side mirror. `forward_pft_ring(values,
-  grid, *, radius=None)`: `radius` omitted → Cartesian image, given → uniform polar data.
-- **`_off_grid_kernel(order_in, zeros_out, zeros_in, output: Direction)`** is `(2/j_nN) J_n(u j_nk) /
-  J_{n+1}(j_nk)**2` applied to `Y^{nN} x`, with `u = j_qm / j_nN` on the frequency side and `u = j_qm /
-  j_qN` on the space side — the two sides differ only in that denominator (an easy bug to reintroduce:
-  they are **not** the same matrix). At `q == n` both reduce to `Y^{nN}`. Harmonics `±n` and spokes `±q`
-  share orders (`_orders(grid)`), so `(N2/2+1)**2` matrices of `N1**2` direct `jv` values are built per
-  call.
-- **Cost, thread pool, no cache.** The output stage dominates (~0.6s at 382x15, ~8s at 200x63, ~19s at
-  576x48 on 16 cores). `scipy.special.jv` releases the GIL, so output orders run on a
-  `ThreadPoolExecutor` (~10x); nothing is cached, since a per-grid cache would be 1.7 GB at 576x48. It is a
-  single implementation, not a `PFTImplementation` strategy (a different discretization, not the same one
-  faster).
-- **`inverse_pft_ring(F, grid, *, radius=None)` with `radius` reads uniform polar frequency data** (k-space):
-  `_sample_harmonics_uniform_polar(..., direction=Direction.INVERSE)` splines every data spoke onto each
-  order's `grid.rho` row and sums over the data's own spokes -- the frequency mirror of the forward
-  uniform sampler, with no central-gap extrapolation since uniform data starts at frequency 0. Its batch
-  axis goes through `transform._validate_batch_axis` (factored out of `_validate_pft_input`). Measured:
-  8.2e-8 (centered Gaussian) where the exact path is 0.34, and on measured cardiac k-space it is the only
-  path giving a recognizable image (`DESIGN_NOTES.md`, "PFT: the exact path and the ring-consistent
-  route").
-- **`inverse_pft_ring(F, grid)` from grid samples is approximate**, on the grid's frequency spokes: per-spoke
-  cubic spline onto every order's `rho_nm` (0 past a spoke's last sample; extrapolated inside the
-  central gap), quadrature, inverse `scaled_hankel`, `evaluate_space`. It is accurate only when the
-  frequency grid's central gap holds little of the transform (round trip 1.4e-4 at 382x15, R=40) and
-  fails otherwise (1.6 at 200x63, R=10) — documented, not a bug to "fix" cheaply (zero/constant gap fills
-  measured worse).
-- `LimitKind.SPACE_LIMITED` only (`NotImplementedError` otherwise); trailing batch axis everywhere; the
-  evaluators/`inverse_pft_ring` reuse `transform._validate_pft_input`. Tests: `tests/test_ring.py` (every
-  tolerance a measured value with margin; ~5s).
-
 ## Architecture: typed domain objects (`src/pypft/bessel_zero/domains.py`)
 
 `PolarDomain(Enum)` names the four points a polar array occupies across the PFT/IPFT chain
@@ -588,7 +694,7 @@ primitive the numeric path never requires this module for. Key points:
 
 - **One ordered `_POLAR_CHAIN` tuple, no `_LEGAL_MOVES` table.** The chain is a path graph (no branches, no
   cycles), so a transition is legal exactly when it moves one step along `_POLAR_CHAIN` — encoding legality
-  separately would just duplicate it. Each subclass defines only the step methods for its own neighbours
+  separately would just duplicate it. Each subclass defines only the step methods for its own neighbors
   (named after the *destination* domain in full: `to_spatial_angular`/`to_spatial_harmonic`/
   `to_frequency_harmonic`/`to_frequency_angular`, so
   `signal.to_spatial_harmonic().to_frequency_harmonic().to_frequency_angular()` reads as the
@@ -617,6 +723,10 @@ line angles are measured."
   in any order; anything else (golden angle) raises `NonUniformAnglesError(ValueError)`. Returns
   `RadialKSpace(values, radius)` (frozen, `eq=False`; `radius = n_radial * 2 pi / readout` radians per
   pixel of the readout's inverse DFT), with `save`/`load` to `.npz` (`allow_pickle=False`).
+  `radial_lines_to_points` (same arguments, any angles) returns `RadialPoints(values, layout:
+  PolarPoints)`: spoke `l` the forward half, `L + l` the backward, angles wrapped to `[-pi, pi)`,
+  radii `k * 2 pi / readout`; a `NufftPlan`'s input (golden-angle Gaussian 1.2e-2).
+  Readers' `read_points`/public `select_radial_points` share `read`'s selection (`_selected_lines`).
 - **Readers** (`_base.py`): `BaseRadialReader`, classmethod-only like the DHT strategies, with four hooks
   on **arrays, never files** (`_axis_sizes(shape)`, `_select_lines(values, *, index)`, `_line_angles`,
   `_center_index`) and template methods `selectable_axes(values)`/`read(values, *, selection)`. A
@@ -642,8 +752,7 @@ line angles are measured."
   unreadable files, MATLAB 7.3 included, and non-numeric arrays become `ValueError`).
 - Tests: `tests/acquisition/` (`test_kspace.py` analytic k-space, `test_readers.py` on the fixture and
   synthetic arrays, `test_files.py` the file layer -- the same array from all three formats converts
-  alike). `np.testing.assert_array_equal` takes its arrays positionally
-  there: its keyword names differ between the numpy floor (`x`/`y`) and numpy 2.4 (`actual`/`desired`).
+  alike). `np.testing.assert_array_equal` takes its arrays positionally there.
 
 ## Architecture: test samples (`src/pypft/samples/`)
 
@@ -828,10 +937,7 @@ changing any of the kernel math. Key points:
   `axis: int = -1`.
 - **Implementations**, each overriding one hook of the class above it: `_naive.NaiveDHT` (direct
   `scipy.special.jv` calls, `moveaxis`+`matmul`) → `_cached.CachedBesselDHT` (LRU-caches the kernel by
-  `(n, size)`, bounded by `KERNEL_CACHE_MAXSIZE`, since it depends only on those two, never on the signal)
-  → `_vectorized.VectorizedDHT` (overrides only `_apply`, using `numba`-parallelized loops instead of
-  NumPy's BLAS matmul — for `ndim > 2` it flattens the leading dimensions into one batch dimension before
-  calling the numba kernel and unflattens after — inheriting `CachedBesselDHT`'s kernel unchanged).
+  `(n, size)`, bounded by `KERNEL_CACHE_MAXSIZE`, since it depends only on those two, never on the signal).
 - **The kernel's Bessel values are always computed via a direct `jv()` call per order** — see
   `DESIGN_NOTES.md`, "DHT: the kernel's Bessel values must be computed directly, never via order
   recurrence," for why, including `DHT_ORDERS`' high-order coverage (16/32/64) and `dht_tolerance`'s
@@ -853,11 +959,10 @@ changing any of the kernel math. Key points:
   DFT's exponential, the Bessel kernel does not wrap around); self-inverse `Y` makes the same helper
   direction-agnostic, serving both the shift-modulation (Eq. 76-77) and modulation-shift (Eq. 82) rules, and
   the convolution (Eq. 83-86) and multiplication (Eq. 89-92) rules built on top of it.
-- **Selection**: `DHTImplementation` (an `Enum`) maps to these three classes via the `_IMPLEMENTATIONS` dict
+- **Selection**: `DHTImplementation` (an `Enum`) maps to these two classes via the `_IMPLEMENTATIONS` dict
   in `src/pypft/dht/__init__.py`. `DEFAULT_IMPLEMENTATION` is a hardcoded module-level constant
   (`CACHED_BESSEL`), chosen by running `benchmarks/run_dht_benchmarks.py`: for repeated forward calls at a
-  fixed order/size (the realistic usage pattern), `CACHED_BESSEL` is ~2800-3000x faster than `NAIVE`, while
-  `VECTORIZED`'s `numba` thread overhead loses to plain BLAS matmul at the benchmarked sizes — re-run that
+  fixed order/size (the realistic usage pattern), `CACHED_BESSEL` is ~2800-3000x faster than `NAIVE` — re-run that
   script (it exports a timestamped Markdown report to `.local_files/benchmarks/results/`) before changing
   `DEFAULT_IMPLEMENTATION`.
 - **Public API**: `hankel_transform`, `inverse_hankel_transform`, and `sample_points` in
@@ -930,9 +1035,10 @@ in a row. `docs/jupyter_execute/` is gitignored either way, so deleting it (alon
 
 `notebooks/` is tracked and executed in CI via `nbmake` (see the CI section above), in **series**
 (decision P2: flat files, series prefixes): a shared series `00`-`04` for what every method uses, then
-one series per method (`bz_01`... for the Bessel-zero method; `pp_`... and a `cmp_01` comparison come
-with the prolate method). Each series assumes only the shared series and its own predecessors.
-`docs/tutorials.rst` has one captioned, globbed toctree per series (`_notebooks/0*`, `_notebooks/bz_*`),
+one series per method (`bz_01`... for the Bessel-zero method, `pp_01`... for the prolate method, `nu_01`...
+for the NUFFT method), then `cmp_01`, comparing them. Each series assumes only the shared series and its own predecessors.
+`docs/tutorials.rst` has one captioned, globbed toctree per series (`_notebooks/0*`, `_notebooks/bz_*`,
+`_notebooks/pp_*`, `_notebooks/nu_*`, `_notebooks/cmp_*`),
 so the prefix is the rendered order; `NOTEBOOK_PATHS` and the `docs/conf.py` copy hook stay
 non-recursive.
 
@@ -941,7 +1047,7 @@ Shared series:
 - `00_installation_and_quickstart.ipynb` — math-first description of the PFT (rendered pipeline equation,
   radial MRI named only as an application), a `pip`-first install section (venv on macOS/Linux/PowerShell/
   cmd, `py -3.12 -m venv`, conda, `python -m pip`, editable install from a clone, one line for uv), the
-  methods named as peers (prolate "coming in 0.17"), and a commented Bessel-zero tour:
+  methods named as peers, and a commented Bessel-zero tour:
   `BesselZeroGrid(n_radial=1024, n_angular=31, R=120)` (silent under `check_adequacy`) →
   `sample_cartesian(...).T` → `kspace_from_image`/`image_from_kspace` → `render_signal`/`plot_signal`,
   ending with a linked list of both series.
@@ -999,11 +1105,9 @@ Bessel-zero series:
   section: `(382, 63)` fails `check_adequacy`, `(96, 15)` fails both checks (`band_limit=12`), warnings
   recorded with `warnings.catch_warnings(record=True)`; forward `E_avg` degrades while the round trip
   stays at rounding error; relative L2 reported beside every `E_avg`; an off-center-Gaussian section
-  showing where the error sits; then "Two paths": exact path vs. `forward_pft_ring` from uniform samples
-  on the same off-center Gaussian (error maps, relative L2, round trip), when to use which, the maze
-  both ways (`maze_polar.tif` vs. `sample_maze_rings`, imported from `../scripts/make_maze.py` via
-  `importlib`, ~40s), and an analytic disk check on a 192x48, `R=1` grid (exact path 2.70, ring
-  0.067). `bz_01`'s uniform-grid section points to it.
+  showing where the error sits; then "When the identification matters": when to use the exact path,
+  and a pointer to the prolate method for uniform polar data. `bz_01`'s uniform-grid section points to
+  it.
 - `bz_05_pft_properties.ipynb` — builds `E^-`/`E^+` in-notebook from Part I's Eq. 32 (`pft_kernels`,
   dimensionless; `kspace_from_image = 2*pi*R**2 * E^-`, `image_from_kspace = E^+.T / (2*pi*R**2)`,
   checked by transforming an identity batch), then orthogonality, the non-unitarity figure, delta pair,
@@ -1013,7 +1117,40 @@ Bessel-zero series:
 - `bz_06_measured_kspace.ipynb` — the MD-CNN excerpt read as a coil batch (as in `03`), a
   `BesselZeroGrid(128, 98, R=208)` checked against the data radius, the exact path
   (`resample_uniform_polar_frequency` -> `image_from_kspace`, coil root-sum-of-squares) next to the
-  labeled ring-consistent route (`inverse_pft_ring(..., radius=...)`, ~15 s).
+  prolate method (`ProlatePlan.from_kspace`, `object_radius=160`, `epsilon=1e-3`, `n_max` at the spokes'
+  limit, ~12 s to build), which alone shows the anatomy.
+
+Prolate series (all on `ProlatePlan`; every number below is printed by the notebook):
+
+- `pp_01_prolates_and_zernike_radials.ipynb` — a Gauss-Jacobi rule for `u du`, orthonormal
+  `zernike_radial`, `prolates(0, 40)` and their concentrations, `NAIVE` vs `TRIDIAGONAL` `|c mu|`, the
+  Shannon count (401 vs `c^2/4 = 400`, per order the zero count to +-1), k-space orthonormality. Cites
+  Slepian IV.
+- `pp_02_prolate_plan.ipynb` — the white paper's off-center Gaussian on 64x128 out to 8 rad/unit, `R = 9`,
+  `epsilon = 1e-6`, `n_max = 63`: the four maps, `A S = I`, `Pi` idempotent, closure, image on the grid
+  and at pixels (~2e-14), `A' S' = I`, `H_5` built column by column (rank `K_5`), and the double
+  orthogonality on the object disk via a harmonic-0 plan (`n_max=0`, `c = 40`). Cites Noll.
+- `pp_03_choosing_radius_and_epsilon.ipynb` — closure against `R`, the sampling law and a ring sweep
+  (the 24-ring `ValueError`), both warnings recorded, `maximum_space_bandwidth`/`minimum_spokes` for
+  the cardiac geometry, `image_radius_factor`, the four-step recipe.
+- `pp_04_prolate_properties.ipynb` — a DFT-counterpart table, then on a `c = 16` plan: inverses, one
+  harmonic, linearity, rotation as a phase, reflection, twisted conjugate symmetry, discrete Parseval
+  through the Gram matrices (and their `N1^-2` approach), DC and center values, the coefficient bound.
+- `pp_05_measured_kspace.ipynb` — the MD-CNN batch at `R = 160` px, `epsilon = 1e-3` (warning
+  recorded, ~14 s), the image, closure 0.095 per ring, then every 4th/14th spoke (0.13/0.37 against all
+  392, ~23 s).
+NUFFT series:
+
+- `nu_01_operator_and_density.ipynb` — the operator on a `PixelGrid` (the white paper's Gaussian, 120x120
+  pixels of 0.1, against the analytic k-space), `FINUFFT` vs `NAIVE` and the adjoint identity on 32x32,
+  the three `DensityCompensation` weights against the radius, `PixelNyquistWarning` recorded.
+- `nu_02_reconstruction.ipynb` — DC-NUDFT and LS-NUDFT with every density on the 40x128 Gaussian (1.1e-2,
+  9.2e-7; `NufftConvergenceWarning` recorded), error maps, the MD-CNN coils' DC-NUDFT image
+  (root-sum-of-squares, round trip 0.102), and 64 golden-angle lines through `radial_lines_to_points`.
+
+- `cmp_01_comparing_methods.ipynb` — the Gaussian from 40x128 uniform samples: Bessel-zero 14x21 `R = 8`
+  interpolated (0.78) vs prolate (3e-14) at the Bessel-zero image points; a which-method table (with DC-NUDFT/LS-NUDFT columns from `nu_02`); dropped
+  spoke prediction at every 2nd line (prolate 0.099 vs periodic cubic spline 0.037, ~23 s).
 
 Internal plumbing (the DHT's N-D generalization, the DFT's strategies) gets no notebook of its own.
 Notebooks link to each other with plain Markdown links to the `.ipynb` file
@@ -1022,7 +1159,8 @@ link to a missing notebook fails `sphinx-build -W`. See "Notebook citations and 
 the citation format — `bz_01_sampling_grid`/`bz_04_pft_and_ipft` cite Yao & Baddour Part II;
 `03_experimental_data` and `bz_06_measured_kspace` cite the MD-CNN dataset and its paper (both in
 `CITATION.cff`); `bz_02_discrete_hankel_transform` cites Baddour's DHT chapter; `bz_05_pft_properties`
-cites the Part I paper; `00`/`01`/`02`/`04`/`bz_03` cite nothing.
+cites the Part I paper; `pp_01` cites Slepian's generalized prolates, `pp_02` Noll; `pp_05`, `nu_02` and `cmp_01`
+cite the MD-CNN dataset and paper; `00`/`01`/`02`/`04`/`bz_03`/`pp_03`/`pp_04`/`nu_01` cite nothing.
 
 **Notebook style lints** (`CONTRIBUTING.md`, "Notebook style"): `tests/test_notebook_style.py` (no
 hard-wrapped Markdown — two consecutive prose lines, or a list item followed by a prose line, fail; no
@@ -1108,10 +1246,7 @@ comparing the DHT/DFT/PFT-batching implementations, respectively) and `run_dht_b
 DHT/DFT/PFT architecture sections above for how their results drove each subsystem's own
 `DEFAULT_IMPLEMENTATION`/`DEFAULT_PFT_IMPLEMENTATION`.
 
-**A benchmark result never justifies deleting an implementation.** `DHTImplementation.VECTORIZED`
-(`src/pypft/dht/_vectorized.py`) has lost every DHT benchmark ever run against it, including the batched
-`(radial, angular, batch)` regime — see its own `DEFAULT_IMPLEMENTATION` docstring for the numbers — and it
-is still shipped. If a strategy measures slower than its siblings, say so in the relevant
+**A benchmark result never justifies deleting an implementation.** If a strategy measures slower than its siblings, say so in the relevant
 `DEFAULT_*_IMPLEMENTATION`/benchmark docstring and *suggest* removing it in the phase/PR report; do not
 delete the module, the enum member, or its `[project]` dependency (e.g. `numba`) unilaterally. Removing a
 working implementation is the developer's call to make, not an automatic consequence of a slow number.
@@ -1119,7 +1254,22 @@ working implementation is the developer's call to make, not an automatic consequ
 ## Local, gitignored data
 
 `.local_files/` (gitignored) holds local scratch/reference material for development, not part of the
-package or test suite:
+package or test suite.
+
+**Long local documents are split, one file per section, behind an index** (to save tokens: read
+the index, then only the sections the task needs). A plan or working document that grows past
+about 20 KB keeps its name as a short index (preamble plus a linked list of sections with their
+subsection titles) and moves each `## N. Title` section to `<folder>/NN-<slug>.md`, so `§N`
+references keep working; examples: `plan/README.md` → `plan/sections/`, `ppft_slides/PLAN.md` →
+`ppft_slides/plan/`. `python .local_files/scripts/split_markdown.py SOURCE OUTDIR INDEX` does the
+split. Edit a section in its own file; add a section as a new file plus an index line, never by
+inlining it back into the index. The white paper (`prolate_pft/`, a Quarto book: `source/` ->
+`sections/`) follows the same idea with its own build. Reference papers under `sources/` stay whole.
+
+`.local_files/README.md` is the folder's index (read it first); superseded plans and slide
+backups live under `archive/`, working notes the plan cites under `notes/`.
+
+Contents:
 
 - `sources/` — reference papers on the DHT, the polar-coordinate DFT/PFT, and Bessel functions (Baddour
   2019's DHT book chapter and Mathematics Part I paper, Yao & Baddour's PeerJ CS Part II paper and its

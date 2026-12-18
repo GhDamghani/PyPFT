@@ -262,7 +262,7 @@ def test_a_hand_written_illegal_edge_is_not_a_valid_attribute():
 
     ``to_frequency_harmonic`` is a non-adjacent edge from ``SPATIAL_ANGULAR``. The
     ``# type: ignore[attr-defined]`` below marks exactly what ``pyright`` would
-    otherwise reject on this hand-written chain: only the neighbouring subclass
+    otherwise reject on this hand-written chain: only the neighboring subclass
     (``PolarSpatialHarmonicSignal``) defines ``to_frequency_harmonic``. Removing
     the comment makes the quality gate's own ``pyright`` step fail.
     """

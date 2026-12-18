@@ -12,6 +12,7 @@ JupyterLab, GitHub, and the Sphinx docs build.
 import json
 import re
 from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 
@@ -37,6 +38,10 @@ _AUTHOR_YEAR_LABEL_PATTERN = re.compile(r"\[[A-Za-z]+\d{4}[a-z]?[,\]]")
 _CODE_GENERATED_BIBLIOGRAPHY = ("bibliography(", "pypft.references")
 _ENTRY_DOI_PATTERN = re.compile(r"\[doi:(10\.[^\]]+)\]")
 _CITATION_FILE_DOI_PATTERN = re.compile(r"^\s*doi:\s*(10\.\S+)\s*$", re.MULTILINE)
+# A DOI the ``doi`` field's schema rejects (``<``, ``>``) is listed as its URL.
+_CITATION_FILE_DOI_URL_PATTERN = re.compile(
+    r'^\s*url:\s*"https://doi\.org/(10\.[^"]+)"\s*$', re.MULTILINE
+)
 
 
 def _notebook_paths() -> list[Path]:
@@ -231,9 +236,10 @@ def test_no_author_year_labels_or_generated_bibliography_remain(path):
 @pytest.mark.parametrize("path", _notebook_paths(), ids=lambda p: p.name)
 def test_every_references_entry_doi_is_listed_in_the_citation_file(path):
     """Each entry carries a DOI that ``CITATION.cff``'s references also list."""
-    listed = set(
-        _CITATION_FILE_DOI_PATTERN.findall(_CITATION_FILE.read_text(encoding="utf-8"))
-    )
+    text = _CITATION_FILE.read_text(encoding="utf-8")
+    listed = set(_CITATION_FILE_DOI_PATTERN.findall(text)) | {
+        unquote(url) for url in _CITATION_FILE_DOI_URL_PATTERN.findall(text)
+    }
     for entry in _entries(_load(path)):
         dois = _ENTRY_DOI_PATTERN.findall(entry.group(3))
         assert len(dois) == 1, f"{path.name}: entry {entry.group(1)} has no DOI link"

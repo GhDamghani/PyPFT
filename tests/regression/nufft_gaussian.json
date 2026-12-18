@@ -1,0 +1,37 @@
+{
+ "family": "nufft_gaussian",
+ "pypft_version": "0.16.0",
+ "inputs": {
+  "center": [
+   1.5,
+   -0.7
+  ],
+  "kspace": {
+   "n_radial": 40,
+   "n_angular": 128,
+   "radius": 8.0
+  },
+  "density_compensated_grid": {
+   "height": 120,
+   "width": 120,
+   "pixel_size": 0.1
+  },
+  "least_squares_grid": {
+   "height": 48,
+   "width": 48,
+   "pixel_size": 0.375
+  }
+ },
+ "values": {
+  "density_compensated": {
+   "CELL_AREA": 0.01060624950735319,
+   "VORONOI": 0.010672698992148042,
+   "PIPE_MENON": 0.10871401432693348
+  },
+  "least_squares": {
+   "CELL_AREA": 9.203626332741979e-07,
+   "VORONOI": 9.178658605725364e-07,
+   "PIPE_MENON": 2.6550469545550192e-05
+  }
+ }
+}

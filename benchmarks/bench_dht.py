@@ -46,30 +46,16 @@ def test_bench_forward_repeated(benchmark, implementation):
     benchmark(impl.forward, f, FORWARD_ORDER, FORWARD_R)
 
 
-@pytest.mark.parametrize(
-    "implementation", [DHTImplementation.NAIVE, DHTImplementation.VECTORIZED]
-)
-def test_bench_apply_batch(benchmark, implementation):
-    """Axis (b): applying a pre-built kernel to a batch of signals at once."""
-    impl = _IMPLEMENTATIONS[implementation]
-    kernel, _ = NaiveDHT._bessel_kernel(FORWARD_ORDER, FORWARD_SIZE)
-    rng = np.random.default_rng(1)
-    batch = rng.standard_normal((FORWARD_SIZE, APPLY_BATCH))
-    impl._apply(kernel, batch)  # warm up (numba JIT compilation, if applicable)
-    benchmark(impl._apply, kernel, batch)
-
-
 @pytest.mark.parametrize("implementation", list(DHTImplementation))
 def test_bench_apply_along_axis_nd(benchmark, implementation):
     """The N-D/batched case: axis 0 of a (radial, angular, batch) array.
 
-    This is the first workload exercising ``VECTORIZED``'s mat-mat regime via
-    ``_apply_batched`` (a flatten-to-2D reshape around ``_matmat_parallel``)
-    instead of a plain vector, so it can change which implementation wins.
+    Applies the kernel along one axis of an N-D array rather than to a plain
+    vector.
     """
     impl = _IMPLEMENTATIONS[implementation]
     kernel, _ = NaiveDHT._bessel_kernel(FORWARD_ORDER, FORWARD_SIZE)
     rng = np.random.default_rng(2)
     values = rng.standard_normal(ND_SHAPE)
-    impl._apply_along_axis(kernel, values, ND_AXIS)  # warm up numba, if applicable
+    impl._apply_along_axis(kernel, values, ND_AXIS)  # warm up
     benchmark(impl._apply_along_axis, kernel, values, ND_AXIS)

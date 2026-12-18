@@ -14,6 +14,7 @@ the array that comes back are interpreted by a ``pypft.acquisition.RadialLineLay
 """
 
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import IO
 
@@ -198,6 +199,31 @@ def _load_mat_array(path: Path, name: str) -> np.ndarray:
     return variables[name]
 
 
+def _load_npy_array(path: Path) -> np.ndarray:
+    """Read the single array of a ``.npy`` file."""
+    # The file is opened here so it is closed whatever np.load raises.
+    with path.open(mode="rb") as file:
+        return np.load(file=file, allow_pickle=False)
+
+
+#: The reader of one named array, per suffix of a file holding several.
+_NAMED_ARRAY_LOADERS: dict[str, Callable[[Path, str], np.ndarray]] = {
+    NPZ_SUFFIX: _load_npz_array,
+    MAT_SUFFIX: _load_mat_array,
+}
+
+
+def _validate_name(path: Path, suffix: str, name: str | None) -> None:
+    """Check ``name`` is given exactly when ``path``'s suffix holds several arrays."""
+    several = suffix in MULTI_ARRAY_SUFFIXES
+    if name is not None:
+        StrValidator.type_is_str(value=name)
+    if several and name is None:
+        raise ValueError(f"{path.name} holds several arrays: choose one by name")
+    if not several and name is not None:
+        raise ValueError(f"{path.name} holds a single array: read it without a name")
+
+
 def load_stored_array(path: Path, *, name: str | None = None) -> np.ndarray:
     """Read one numeric array from a file.
 
@@ -220,22 +246,12 @@ def load_stored_array(path: Path, *, name: str | None = None) -> np.ndarray:
 
     """
     suffix = _validate_file(path=path)
-    several = suffix in MULTI_ARRAY_SUFFIXES
-    if name is not None:
-        StrValidator.type_is_str(value=name)
-    if several and name is None:
-        raise ValueError(f"{path.name} holds several arrays: choose one by name")
-    if not several and name is not None:
-        raise ValueError(f"{path.name} holds a single array: read it without a name")
+    _validate_name(path=path, suffix=suffix, name=name)
     try:
         if name is None:
-            # The file is opened here so it is closed whatever np.load raises.
-            with path.open(mode="rb") as file:
-                values = np.load(file=file, allow_pickle=False)
-        elif suffix == NPZ_SUFFIX:
-            values = _load_npz_array(path=path, name=name)
+            values = _load_npy_array(path=path)
         else:
-            values = _load_mat_array(path=path, name=name)
+            values = _NAMED_ARRAY_LOADERS[suffix](path, name)
     except KeyError:
         raise ValueError(f"{path.name} holds no array named {name!r}") from None
     except _UNREADABLE_ERRORS as error:

@@ -38,6 +38,7 @@ Invoke-Step "black --check" ($UvRun + @("black", "--check", "src", "tests", "ben
 Invoke-Step "isort --check-only" ($UvRun + @("isort", "--check-only", "src", "tests", "benchmarks", "scripts", "proofs"))
 Invoke-Step "flake8" ($UvRun + @("flake8", "src", "scripts"))
 Invoke-Step "pyright" ($UvRun + @("pyright"))
+Invoke-Step "import-linter" ($UvRun + @("lint-imports"))
 Invoke-Step "vulture" ($UvRun + @("vulture", "src", "scripts"))
 # The docs build executes every notebook and fails on any error, so the gate needs no
 # separate nbmake step; scripts/Test-Notebooks.ps1 runs them on their own.

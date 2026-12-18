@@ -1,0 +1,19 @@
+{
+ "family": "nufft_md_cnn_round_trip",
+ "pypft_version": "0.16.0",
+ "inputs": {
+  "sample": "P01_slc1_phs1_lins196_cols416_cha4.mat",
+  "image_grid": {
+   "height": 416,
+   "width": 416,
+   "pixel_size": 1.0
+  }
+ },
+ "values": {
+  "round_trip": {
+   "CELL_AREA": 0.10162485673777824,
+   "VORONOI": 0.10162022486268463,
+   "PIPE_MENON": 0.09598140582139081
+  }
+ }
+}

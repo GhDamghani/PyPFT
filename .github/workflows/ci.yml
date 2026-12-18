@@ -24,3 +24,5 @@ jobs:
           path: tests/samples/P01_slc1_phs1_lins196_cols416_cha4.mat
           key: test-samples-${{ hashFiles('src/pypft/samples/**') }}
       - run: ./scripts/Invoke-QualityGate.ps1
+      # Every optional extra resolves to wheels on every supported CPython and OS.
+      - run: ./scripts/Test-ExtrasResolve.ps1

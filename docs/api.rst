@@ -6,6 +6,7 @@ pypft
 
 .. automodule:: pypft
    :members:
+   :exclude-members: NufftPlan, ProlatePlan
 
 pypft.methods
 -------------
@@ -17,6 +18,12 @@ pypft.backend
 -------------
 
 .. automodule:: pypft.backend
+   :members:
+
+pypft.cache
+-----------
+
+.. automodule:: pypft.cache
    :members:
 
 pypft.axes
@@ -79,10 +86,16 @@ pypft.bessel_zero.viz
 .. automodule:: pypft.bessel_zero.viz
    :members:
 
-pypft.ring
-----------
+pypft.prolate
+-------------
 
-.. automodule:: pypft.ring
+.. automodule:: pypft.prolate
+   :members:
+
+pypft.nufft
+-----------
+
+.. automodule:: pypft.nufft
    :members:
 
 pypft.acquisition

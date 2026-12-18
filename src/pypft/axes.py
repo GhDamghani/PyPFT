@@ -23,7 +23,7 @@ from enum import IntEnum
 
 import numpy as np
 
-from pypft.utils.validators import NumpyValidator
+from pypft.utils.validators import IntValidator, NumpyValidator
 
 
 class PolarAxis(IntEnum):
@@ -82,6 +82,43 @@ def _value_is_polar_sample_or_batch(value: np.ndarray) -> None:
             "value must be a single sample (radial, angular) or a batch (radial, "
             f"angular, batch), got a {value.ndim}-D array"
         ) from error
+
+
+def _validate_batch_axis(values: np.ndarray, batch_axis: int) -> None:
+    """Validate a polar array's rank and its ``batch_axis`` argument.
+
+    Shared by every method's entry points that take a polar array.
+
+    :param values: The polar array.
+    :type values: np.ndarray
+    :param batch_axis: The axis of ``values`` holding the batch dimension, if
+        any -- meaningful only when ``values`` is a batch.
+    :type batch_axis: int
+    :raises TypeError: If any argument has the wrong type.
+    :raises ValueError: If ``values`` is neither a single sample ``(radial,
+        angular)`` nor a batch ``(radial, angular, batch)``, ``batch_axis`` is given
+        on a single sample, or ``batch_axis`` does not name the axis after a batch's
+        sample axes.
+
+    """
+    NumpyValidator.type_is_ndarray(value=values)
+    _value_is_polar_sample_or_batch(value=values)
+    IntValidator.type_is_int(value=batch_axis)
+    if values.ndim == POLAR_SAMPLE_NDIM:
+        if batch_axis != DEFAULT_BATCH_AXIS:
+            raise ValueError(
+                f"batch_axis={batch_axis} was given, but values is a single sample "
+                "(radial, angular) and has no batch axis"
+            )
+        return
+    NumpyValidator.value_has_axis(value=values, axis=batch_axis)
+    # The batch axis is the axis after the sample axes.
+    if batch_axis % values.ndim != POLAR_SAMPLE_NDIM:
+        raise ValueError(
+            f"batch_axis={batch_axis} does not name the batch axis of a batch "
+            "(radial, angular, batch); PyPFT's own layout always places the "
+            "batch axis after the sample axes"
+        )
 
 
 def _center_angular(values: np.ndarray, axis: int) -> np.ndarray:

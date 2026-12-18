@@ -19,19 +19,18 @@ rank, so a layer with a different layout can apply the same step on whichever ax
 it names; the plan fixes PyPFT's own ``(radial, angular[, batch])`` layout.
 """
 
+from collections.abc import Callable
 from enum import Enum, auto
 from functools import lru_cache
-from types import ModuleType
-from typing import Any, Callable
+from typing import Any
 
 import numpy as np
 
 from pypft import backend
 from pypft.axes import (
-    DEFAULT_BATCH_AXIS,
     POLAR_SAMPLE_NDIM,
     PolarAxis,
-    _value_is_polar_sample_or_batch,
+    _validate_batch_axis,
 )
 from pypft.bessel_zero.grid import BesselZeroGrid, _type_is_bessel_zero_grid
 from pypft.dht import hankel_transform, inverse_hankel_transform
@@ -221,9 +220,9 @@ def _stacked_kernel_and_factors(
 def _stacked_kernel_and_factors_on(
     grid: BesselZeroGrid,
     direction: Direction,
-    namespace: ModuleType,
+    namespace: backend.ArrayNamespace,
     device: backend.Device,
-) -> tuple[Any, Any]:
+) -> tuple[backend.Array, backend.Array]:
     """Copy ``_stacked_kernel_and_factors``'s stack into a non-NumPy namespace.
 
     The stack is built once on the CPU and copied to each ``(namespace,
@@ -238,12 +237,12 @@ def _stacked_kernel_and_factors_on(
     :type direction: Direction
     :param namespace: The target array namespace, from
         ``pypft.backend.array_namespace``.
-    :type namespace: ModuleType
+    :type namespace: pypft.backend.ArrayNamespace
     :param device: The target device, from ``pypft.backend.device``.
     :type device: pypft.backend.Device
     :returns: The kernel stack and the per-harmonic factors, in ``namespace``
         on ``device``.
-    :rtype: tuple[Any, Any]
+    :rtype: tuple[pypft.backend.Array, pypft.backend.Array]
 
     """
     kernels, factors = _stacked_kernel_and_factors(grid=grid, direction=direction)
@@ -270,7 +269,7 @@ def _scaled_hankel_stacked_kernel(
     direction: Direction,
     axis: int,
     angular_axis: int,
-) -> np.ndarray:
+) -> backend.Array:
     """Apply ``scaled_hankel`` via a single batched ``matmul`` across every harmonic.
 
     Stacks every harmonic's kernel into one ``(n_angular, n_radial,
@@ -305,7 +304,7 @@ def _scaled_hankel_stacked_kernel(
     :returns: ``values`` with the scaled Hankel transform applied along
         ``axis``, every harmonic order at once, in ``values``' own namespace and
         on its device.
-    :rtype: Any
+    :rtype: pypft.backend.Array
 
     """
     xp = backend.array_namespace(value=values)
@@ -342,7 +341,7 @@ def _scaled_hankel_stacked_kernel(
     )
 
 
-_PFT_IMPLEMENTATIONS: dict[PFTImplementation, Callable[..., np.ndarray]] = {
+_PFT_IMPLEMENTATIONS: dict[PFTImplementation, Callable[..., Any]] = {
     PFTImplementation.HARMONIC_LOOP: _scaled_hankel_harmonic_loop,
     PFTImplementation.STACKED_KERNEL: _scaled_hankel_stacked_kernel,
 }
@@ -356,19 +355,14 @@ ARRAY_API_PFT_IMPLEMENTATIONS: frozenset[PFTImplementation] = frozenset(
 DEFAULT_PFT_IMPLEMENTATION: PFTImplementation = PFTImplementation.STACKED_KERNEL
 """The implementation used when ``implementation`` is not given explicitly.
 
-Hardcoded to the fastest implementation found by
-``benchmarks/run_pft_benchmarks.py`` for the batched ``(radial, angular,
-batch)`` scenario this default exists for: ``STACKED_KERNEL`` at ~4.7ms vs.
-``HARMONIC_LOOP``'s ~5.2-6.2ms at ``n_angular=31, n_radial=128, batch=64``.
-``HARMONIC_LOOP`` remains faster on a single, unbatched sample (~2.7ms vs.
-~3.6ms) -- a single batched ``matmul`` has nothing to amortize its own
-per-call overhead against there -- but batching is exactly the scenario this
-default is chosen for. See ``DESIGN_NOTES.md``, "PFT: ``STACKED_KERNEL`` has
-no separate ``PARALLEL`` strategy," for why. See
-``pypft.dht``'s own ``DEFAULT_IMPLEMENTATION`` docstring for a related,
-similarly-measured case (``VectorizedDHT``) that was kept despite losing on
-every benchmark, rather than removed.
-"""
+Hardcoded to the fastest implementation found by ``benchmarks/run_pft_benchmarks.py``
+for the batched ``(radial, angular, batch)`` scenario this default exists for:
+``STACKED_KERNEL`` > ``HARMONIC_LOOP`` by ~1.2× at ``n_angular=31, n_radial=128,
+batch=64``. ``HARMONIC_LOOP`` > ``STACKED_KERNEL`` by ~1.3× on a single, unbatched
+sample -- a single batched ``matmul`` has nothing to amortize its own per-call overhead
+against there -- but batching is exactly the scenario this default is chosen for. See
+``DESIGN_NOTES.md``, "PFT: ``STACKED_KERNEL`` has no separate ``PARALLEL`` strategy,"
+for why."""
 
 
 def _validate_scaled_hankel_axes(values: Any, axis: int, angular_axis: int) -> None:
@@ -495,45 +489,6 @@ def scaled_hankel(
 # ======================================================================================
 # Input validation shared by the plan and the domain chain
 # ======================================================================================
-
-
-def _validate_batch_axis(values: np.ndarray, batch_axis: int) -> None:
-    """Validate a polar array's rank and its ``batch_axis`` argument.
-
-    Shared by ``_validate_pft_input`` and every function that takes a polar array
-    whose shape is not tied to a grid (``pypft.ring.inverse_pft_ring``'s uniform
-    input).
-
-    :param values: The polar array.
-    :type values: np.ndarray
-    :param batch_axis: The axis of ``values`` holding the batch dimension, if
-        any -- meaningful only when ``values`` is a batch.
-    :type batch_axis: int
-    :raises TypeError: If any argument has the wrong type.
-    :raises ValueError: If ``values`` is neither a single sample ``(radial,
-        angular)`` nor a batch ``(radial, angular, batch)``, ``batch_axis`` is given
-        on a single sample, or ``batch_axis`` does not name the axis after a batch's
-        sample axes.
-
-    """
-    NumpyValidator.type_is_ndarray(value=values)
-    _value_is_polar_sample_or_batch(value=values)
-    IntValidator.type_is_int(value=batch_axis)
-    if values.ndim == POLAR_SAMPLE_NDIM:
-        if batch_axis != DEFAULT_BATCH_AXIS:
-            raise ValueError(
-                f"batch_axis={batch_axis} was given, but values is a single sample "
-                "(radial, angular) and has no batch axis"
-            )
-        return
-    NumpyValidator.value_has_axis(value=values, axis=batch_axis)
-    # The batch axis is the axis after the sample axes.
-    if batch_axis % values.ndim != POLAR_SAMPLE_NDIM:
-        raise ValueError(
-            f"batch_axis={batch_axis} does not name the batch axis of a batch "
-            "(radial, angular, batch); PyPFT's own layout always places the "
-            "batch axis after the sample axes"
-        )
 
 
 def _validate_pft_input(

@@ -67,7 +67,7 @@ That environment also runs against the *oldest* supported release of each runtim
 To reproduce the "latest" leg locally, upgrade the runtime dependencies past the floors and run the gate without re-syncing (`--no-config` makes `uv pip` ignore the constraint table):
 
 ```bash
-uv pip install --no-config --upgrade matplotlib numba llvmlite numpy opencv-python-headless scipy
+uv pip install --no-config --upgrade finufft matplotlib numba llvmlite numpy opencv-python-headless scipy
 ./scripts/Invoke-QualityGate.ps1 -NoSync
 ```
 
@@ -80,6 +80,7 @@ To add or upgrade a dependency, don't hand-edit the version pins; use `uv add "<
 - `black`, `isort`: code formatting and import sorting.
 - `flake8` with `flake8-pyproject`, `flake8-docstrings` (missing-docstring checks), and `flake8-rst-docstrings` (reStructuredText docstring validation).
 - `pyright`: static type checking.
+- `import-linter`: import contracts (`[tool.importlinter]` in `pyproject.toml`): the methods (`pypft.bessel_zero`, `pypft.prolate`, `pypft.nufft`) never import each other, and no shared module imports a method; only the top-level `pypft` facade re-exports them.
 - `vulture`, `pytest-vulture`: dead-code detection.
 - `pytest`, `pytest-benchmark`, `pytest-cov`: tests, benchmarks, and coverage.
 - `pre-commit`: runs the commit hooks (`.pre-commit-config.yaml`): notebook stripping (`scripts/strip_notebook.py`) and Markdown table prettifying (`scripts/prettify_markdown_tables.py`).
@@ -121,7 +122,7 @@ The project does not ship editor configuration. If you use VS Code, these extens
   uv run pytest --nbmake notebooks/
   ```
 
-- Run the full quality gate — the same script CI runs (pytest, `black --check`, `isort --check-only`, `flake8`, `pyright`, `vulture`, the docs build, which executes every notebook, and `uv build`, stopping at the first failure):
+- Run the full quality gate — the same script CI runs (pytest, `black --check`, `isort --check-only`, `flake8`, `pyright`, `lint-imports`, `vulture`, the docs build, which executes every notebook, and `uv build`, stopping at the first failure):
 
   ```powershell
   ./scripts/Invoke-QualityGate.ps1
@@ -141,7 +142,7 @@ The project does not ship editor configuration. If you use VS Code, these extens
 
   `benchmarks/run_dft_benchmarks.py` and `benchmarks/run_pft_benchmarks.py` work the same way.
 
-- Regenerate the maze test fixture (`tests/samples/maze_polar.tif`, with `maze_uniform_polar.tif`, `maze_cartesian.png` and `maze_source.png` next to it). `scripts/make_maze.py` carves a perfect circular maze (concentric rings of cells around a courtyard) from a fixed seed and evaluates its walls analytically twice: at a `BesselZeroGrid`'s own sample points (`maze_polar.tif`, which feeds `kspace_from_image` directly) and on a uniform polar grid with the same spokes and sample counts (`maze_uniform_polar.tif`, which goes through `resample_uniform_polar` first). A third helper, `sample_maze_rings`, computes the maze's harmonics on each harmonic's own true rings, the input of the ring-consistent route (`forward_pft_ring`); it writes no file, so the route's input is generated on the fly by the notebook and tests. The script writes all four files; its defaults reproduce the committed files exactly, which `tests/test_make_maze.py` checks. The default grid triggers `check_adequacy`'s warning, which is expected: the maze is a display and regression image, not an accuracy reference.
+- Regenerate the maze test fixture (`tests/samples/maze_polar.tif`, with `maze_uniform_polar.tif`, `maze_cartesian.png` and `maze_source.png` next to it). `scripts/make_maze.py` carves a perfect circular maze (concentric rings of cells around a courtyard) from a fixed seed and evaluates its walls analytically twice: at a `BesselZeroGrid`'s own sample points (`maze_polar.tif`, which feeds `kspace_from_image` directly) and on a uniform polar grid with the same spokes and sample counts (`maze_uniform_polar.tif`, which goes through `resample_uniform_polar` first). The script writes all four files; its defaults reproduce the committed files exactly, which `tests/test_make_maze.py` checks. The default grid triggers `check_adequacy`'s warning, which is expected: the maze is a display and regression image, not an accuracy reference.
 
   ```bash
   uv run python scripts/make_maze.py

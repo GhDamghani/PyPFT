@@ -5,7 +5,7 @@ Writes, by default into ``docs/_static/readme/``:
 - ``pipeline_light.svg``/``pipeline_dark.svg``: the PFT/IPFT chain through its
   four domains, one file per GitHub color theme.
 - ``cardiac.png``: measured radial cardiac k-space (one coil, log magnitude)
-  next to the image ``pypft.inverse_pft_ring`` reconstructs from every coil.
+  next to the image ``pypft.prolate.ProlatePlan`` reconstructs from every coil.
   The data is the MD-CNN excerpt ``pypft.samples`` downloads (Harvard
   Dataverse, doi:10.7910/DVN/CI3WB6, CC0 1.0).
 - ``maze_pipeline.png``: ``tests/samples/maze_polar.tif`` traced through the
@@ -17,6 +17,7 @@ test samples (``python -m pypft.samples --directory tests/samples``).
 """
 
 import argparse
+import warnings
 from pathlib import Path
 
 import matplotlib
@@ -33,6 +34,7 @@ from pypft.acquisition import (  # noqa: E402
     load_stored_array,
     select_radial_kspace,
 )
+from pypft.prolate import ProlateAdequacyWarning, ProlatePlan  # noqa: E402
 
 # =============================================================================
 # Constants
@@ -43,8 +45,11 @@ SAMPLE_DIRECTORY = Path("tests/samples")
 CARDIAC_SAMPLE = SAMPLE_DIRECTORY / "P01_slc1_phs1_lins196_cols416_cha4.mat"
 MAZE_SAMPLE = SAMPLE_DIRECTORY / "maze_polar.tif"
 
-# The grids notebooks 09 and 08 use for the same data
-CARDIAC_GRID = pypft.BesselZeroGrid(n_radial=128, n_angular=98, R=208.0)
+# The prolate plan bz_06_measured_kspace uses for the same data: the object
+# radius in pixels of the readout's inverse DFT, and the smallest amplitude kept
+CARDIAC_OBJECT_RADIUS = 160.0
+CARDIAC_EPSILON = 1e-3
+# The grid bz_03_domains uses for the maze
 MAZE_GRID = pypft.BesselZeroGrid(n_radial=576, n_angular=48, R=1.0)
 
 DPI = 150
@@ -129,7 +134,7 @@ def draw_pipeline(theme: str) -> Figure:
 
 
 def draw_cardiac() -> Figure:
-    """Draw measured cardiac k-space next to its ring-route reconstruction.
+    """Draw measured cardiac k-space next to its prolate-method reconstruction.
 
     :returns: The figure.
     :rtype: Figure
@@ -150,8 +155,17 @@ def draw_cardiac() -> Figure:
     psi = (np.arange(n_angular + 1) - n_angular // 2 - 0.5) * 2 * np.pi / n_angular
     magnitude = np.log10(np.abs(spokes[:n_shown]) + 1e-12)
 
-    # Every coil reconstructed, combined by root sum of squares
-    f = pypft.inverse_pft_ring(F=batch.values, grid=CARDIAC_GRID, radius=batch.radius)
+    # Every coil reconstructed, combined by root sum of squares. The ring fit is
+    # poorly conditioned at this ring count, which the plan reports as expected.
+    with warnings.catch_warnings():
+        warnings.simplefilter(action="ignore", category=ProlateAdequacyWarning)
+        plan = ProlatePlan.from_kspace(
+            batch,
+            object_radius=CARDIAC_OBJECT_RADIUS,
+            epsilon=CARDIAC_EPSILON,
+            n_max=(n_angular - 1) // 2,
+        )
+    f = plan.image_from_kspace(values=batch.values.astype(np.complex128))
     image = np.sqrt(np.sum(a=np.abs(f) ** 2, axis=-1))
 
     fig, (kspace_ax, image_ax) = plt.subplots(
@@ -166,12 +180,17 @@ def draw_cardiac() -> Figure:
     )
     kspace_ax.set_aspect(aspect="equal")
     kspace_ax.invert_yaxis()
-    signal = pypft.PolarSpatialAngularSignal(
-        values=image**CARDIAC_GAMMA, grid=CARDIAC_GRID
+    # The image grid reaches past the object; only the object's disk is shown
+    pypft.render_cartesian(
+        values=image**CARDIAC_GAMMA,
+        layout=plan.image_layout,
+        height=2 * RENDER_SIZE,
+        width=2 * RENDER_SIZE,
+        cmap="gray",
+        ax=image_ax,
     )
-    pypft.render_signal(
-        signal=signal, height=RENDER_SIZE, width=RENDER_SIZE, ax=image_ax
-    )
+    image_ax.set_xlim(-CARDIAC_OBJECT_RADIUS, CARDIAC_OBJECT_RADIUS)
+    image_ax.set_ylim(-CARDIAC_OBJECT_RADIUS, CARDIAC_OBJECT_RADIUS)
     for ax, title in zip(
         (kspace_ax, image_ax),
         ("Measured radial k-space", "Reconstructed with PyPFT"),

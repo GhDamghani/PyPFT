@@ -5,6 +5,7 @@ import pytest
 
 from pypft.bessel_zero import BesselZeroGrid, BesselZeroPlan
 from pypft.methods import (
+    PixelGrid,
     PolarFourierPlan,
     PolarPoints,
     PolarSampleLayout,
@@ -67,6 +68,56 @@ def test_polar_points_rejects_a_1d_radii_array():
 
 
 # ======================================================================================
+# PixelGrid
+# ======================================================================================
+
+
+def test_pixel_grid_coordinates_center_on_cartesian_to_polar_center():
+    """Pixel ``(row, col)`` sits at ``((col - width / 2), (row - height / 2))``."""
+    layout = PixelGrid(height=4, width=6, pixel_size=0.5)
+    assert layout.shape == (4, 6)
+    assert layout.x.shape == layout.y.shape == (4, 6)
+    np.testing.assert_array_equal(layout.x[0], (np.arange(6) - 3.0) * 0.5)
+    np.testing.assert_array_equal(layout.y[:, 0], (np.arange(4) - 2.0) * 0.5)
+    assert layout.radii[2, 3] == 0.0
+
+
+@pytest.mark.parametrize(
+    argnames=("row", "col", "angle"),
+    argvalues=[(2, 4, 0.0), (3, 3, np.pi / 2), (1, 3, -np.pi / 2), (2, 2, np.pi)],
+)
+def test_pixel_grid_angles_follow_the_image_convention(row, col, angle):
+    """Rotating from ``+x`` toward increasing row is the positive direction."""
+    layout = PixelGrid(height=4, width=6, pixel_size=1.0)
+    assert layout.angles[row, col] == pytest.approx(angle)
+    assert layout.radii[row, col] == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize(
+    argnames=("field", "value"),
+    argvalues=[("height", 0), ("width", -2), ("pixel_size", 0.0)],
+)
+def test_pixel_grid_rejects_non_positive_fields(field, value):
+    """Every field must be strictly positive."""
+    fields = {"height": 4, "width": 6, "pixel_size": 1.0} | {field: value}
+    with pytest.raises(ValueError):
+        PixelGrid(**fields)
+
+
+def test_pixel_grid_rejects_a_float_pixel_count():
+    """The pixel counts are integers."""
+    with pytest.raises(TypeError):
+        PixelGrid(height=4.0, width=6, pixel_size=1.0)  # type: ignore[arg-type]
+
+
+def test_pixel_grid_is_hashable():
+    """Equal parameters give equal, hashable grids."""
+    first = PixelGrid(height=4, width=6, pixel_size=1.0)
+    second = PixelGrid(height=4, width=6, pixel_size=1.0)
+    assert first == second and hash(first) == hash(second)
+
+
+# ======================================================================================
 # The Protocols
 # ======================================================================================
 
@@ -87,3 +138,22 @@ def test_bessel_zero_plan_satisfies_the_plan_protocol():
     plan = BesselZeroPlan(grid=BesselZeroGrid(n_radial=8, n_angular=5, R=1.0))
     assert isinstance(plan, PolarFourierPlan)
     assert PolarFourierPlan not in type(plan).__mro__
+
+
+# ======================================================================================
+# The package facade
+# ======================================================================================
+
+
+def test_every_method_plan_is_reachable_from_the_top_level():
+    """Each method's plan is a top-level name, the same object as in its package."""
+    import pypft
+    import pypft.bessel_zero
+    import pypft.nufft
+    import pypft.prolate
+
+    assert pypft.BesselZeroPlan is pypft.bessel_zero.BesselZeroPlan
+    assert pypft.ProlatePlan is pypft.prolate.ProlatePlan
+    assert pypft.NufftPlan is pypft.nufft.NufftPlan
+    for name in ("BesselZeroPlan", "ProlatePlan", "NufftPlan"):
+        assert name in pypft.__all__

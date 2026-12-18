@@ -30,7 +30,7 @@ polar data (a ``cartesian_to_polar`` result, or an acquisition with equally spac
 samples along each spoke) along each spoke onto them, and
 ``resample_uniform_polar_frequency`` does the same in the frequency domain, onto
 ``BesselZeroGrid.rho``, for radially acquired k-space (``pypft.acquisition``).
-``pypft.ring`` samples on true rings instead, for the ring-consistent route that avoids
+The prolate method (``pypft.prolate``) reads uniform polar data as it is, without
 the identification. The grid's own ``check_adequacy`` and ``check_nyquist_adequacy``
 methods are empirical/analytical guards that warn when a grid's angular and radial
 sample counts are mismatched, since that mismatch degrades accuracy without ever raising

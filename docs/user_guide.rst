@@ -30,9 +30,34 @@ Method                 Radial step
 =====================  ====================================================================
 Bessel-zero            Baddour's discrete Hankel transform on an order-dependent Bessel-zero
                        grid (``BesselZeroPlan``); exactly invertible on that grid.
-Prolate (coming 0.17)  A fit of measured uniform polar k-space through prolate/Zernike
-                       families, accurate on the data's own samples.
+Prolate                A fit of uniform polar k-space in the prolate functions of the disk
+                       (``pypft.ProlatePlan``); exact on the model's span.
+NUFFT                  The non-uniform DFT between a pixel image and samples at any points
+                       (``pypft.NufftPlan``); density-compensated or least squares,
+                       neither exact.
 =====================  ====================================================================
+
+The NUFFT method's ``image_layout`` is a ``pypft.PixelGrid`` rather than a polar layout:
+its image is ``(rows, cols[, batch])`` pixels. Its default implementation needs the
+``nufft`` extra (``pip install "pypft[nufft]"``).
+
+.. code-block:: python
+
+   from pypft.methods import PixelGrid, UniformPolarGrid
+   from pypft.nufft import NufftInverse, NufftPlan
+
+   layout = UniformPolarGrid(n_radial=40, n_angular=128, radius=8.0)
+   plan = NufftPlan(
+       kspace_layout=layout,
+       image_grid=PixelGrid(height=48, width=48, pixel_size=0.375),
+       inverse=NufftInverse.LEAST_SQUARES,
+   )
+
+``NufftInverse.DENSITY_COMPENSATED`` (the default) is ``A^H W y``, a quadrature of the
+inverse Fourier integral; ``LEAST_SQUARES`` runs conjugate gradients on the weighted
+normal equations, with ``regularization`` and ``max_iterations``. ``DensityCompensation``
+picks the weights ``W``: ``CELL_AREA`` (default), ``VORONOI`` or ``PIPE_MENON``.
+``PixelNyquistWarning`` flags samples past the pixels' Nyquist frequency.
 
 The tutorials follow the same split: a shared series for what every method uses, then
 one series per method.
@@ -42,18 +67,26 @@ Array libraries and devices
 
 Plans are built on the CPU in ``float64`` NumPy arrays. Applying one is written against
 the array API standard (``pypft.backend``), so the arithmetic can run in the input's own
-array library and on its own device. So far this covers the Bessel-zero method's radial
-step, ``scaled_hankel`` with ``PFTImplementation.STACKED_KERNEL`` (the default): given a
-CuPy or PyTorch array, it returns one of the same library on the same device, the kernel
-stack copied there once and cached. The angular DFT and the plan's
-``kspace_from_image``/``image_from_kspace`` take NumPy arrays only.
+array library and on its own device: the prolate method's ``ApplyImplementation.STACKED``
+(the default), whose four maps and ``image_from_kspace``/``kspace_from_image`` run in that
+library, and the Bessel-zero method's radial step, ``scaled_hankel`` with
+``PFTImplementation.STACKED_KERNEL`` (the default). Given a CuPy or PyTorch array, each
+returns one of the same library on the same device, the plan's matrices copied there once
+and cached. The Bessel-zero angular DFT and plan calls take NumPy arrays only.
 
-A NumPy array needs nothing extra. Any other library needs the ``gpu`` extra, which
-installs ``array-api-compat``; the array library itself is never a PyPFT dependency:
+A NumPy array needs nothing extra. Any other library needs ``array-api-compat``, which
+every accelerator extra installs together with its array library:
 
 .. code-block:: bash
 
-   pip install "pypft[gpu]"
+   pip install "pypft[cuda12]"   # CuPy for CUDA 12 (Linux, Windows)
+   pip install "pypft[cuda13]"   # CuPy for CUDA 13 (Linux, Windows)
+   pip install "pypft[rocm]"     # CuPy for ROCm 7.0 (Linux), experimental
+   pip install "pypft[torch]"    # PyTorch from PyPI
+   pip install "pypft[gpu]"      # array-api-compat only: bring your own library
+
+PyPI's PyTorch wheels carry CUDA only on Linux; elsewhere install a CUDA build from
+PyTorch's own index and add ``pypft[gpu]``.
 
 .. code-block:: python
 
@@ -224,52 +257,8 @@ layout, so transpose a ``sample_cartesian`` result first:
 This is the **exact path**, and the default everywhere: square and exactly invertible for
 any array, with every discrete rule holding exactly, but as an approximation of the
 continuous transform it carries the spoke-to-harmonic identification error of "Which
-grid?" above.
-
-The ring-consistent route
-~~~~~~~~~~~~~~~~~~~~~~~~~
-
-``pypft.forward_pft_ring``/``pypft.inverse_pft_ring`` are the alternative when the output
-must approximate the continuous Fourier transform. The route computes every harmonic from
-samples on true rings at its own radii, applies the same per-harmonic discrete Hankel
-transform, and evaluates every harmonic at each output spoke's own radii through the
-transform's Fourier-Bessel expansion, so no spoke is identified with a harmonic on either
-side. Its input is a Cartesian image, or, given ``radius``, uniform polar data in
-``resample_uniform_polar``'s convention; its output is on ``kspace_from_image``'s own frequency
-grid:
-
-.. code-block:: python
-
-   F = pypft.forward_pft_ring(image, grid)  # a Cartesian image, R in pixels
-   F = pypft.forward_pft_ring(uniform, grid, radius=40.0)  # uniform polar data
-   f = pypft.inverse_pft_ring(F, grid)  # an approximation, not an exact inverse
-
-Its pieces are public too: ``pypft.sample_harmonics_cartesian``/
-``pypft.sample_harmonics_uniform_polar`` return a spatial-harmonic array (the values of a
-``pypft.PolarSpatialHarmonicSignal``, entering the domain chain one step in),
-``pypft.evaluate_frequency`` replaces the chain's last step, and ``pypft.evaluate_space`` is
-its space-side mirror:
-
-.. code-block:: python
-
-   harmonics = pypft.sample_harmonics_cartesian(image, grid, n_quadrature=1024)
-   signal = pypft.PolarSpatialHarmonicSignal(values=harmonics, grid=grid)
-   F = pypft.evaluate_frequency(signal.to_frequency_harmonic().values, grid)
-
-Use the route for accuracy, the exact path for exact invertibility. The route removes the
-identification error; what remains is set by its input stage. Where the grid's harmonics
-hold the function, uniform polar input measures ``1e-7`` to ``1e-5`` relative L2 error
-(the radial spline), where the exact path measures ``0.3`` to ``2``, and a smooth
-Cartesian image a few ``1e-3`` (the pixel interpolation), where the exact path is off by
-more than the transform's own size; otherwise the harmonics beyond the grid's range set
-the error. It is not
-exactly invertible, though: its inverse is accurate only when the frequency grid's central
-gap holds little of the transform (large ``R`` relative to the object, few spokes), and its
-output stage costs ``n_angular**2 / 4`` Bessel matrices of ``n_radial**2`` values each.
-Both directions support a trailing batch axis and ``LimitKind.SPACE_LIMITED`` grids only.
-``DESIGN_NOTES.md``, "PFT: the exact path and the ring-consistent route," has the
-measurements, and the ``bz_04_pft_and_ipft`` tutorial's "Two paths" section compares the
-two.
+grid?" above. The prolate method (``pypft.ProlatePlan``) reads uniform polar
+k-space on its own samples, without that identification.
 
 Typed domains and legal moves
 -----------------------------
@@ -290,7 +279,7 @@ physical angle or a harmonic order, changed only by the angular DFT/IDFT.
 ``pypft.BaseSignal``'s four subclasses (``PolarSpatialAngularSignal``,
 ``PolarSpatialHarmonicSignal``, ``PolarFrequencyHarmonicSignal``,
 ``PolarFrequencyAngularSignal``) -- one per ``PolarDomain`` member -- wrap a ``(values,
-grid)`` pair with the domain it currently occupies, and know only the neighbouring
+grid)`` pair with the domain it currently occupies, and know only the neighboring
 domains they may legally step to. Each step method is named after the domain it moves
 *into*, so a hand-written chain reads as the chain itself:
 
@@ -382,7 +371,11 @@ center sample into two spokes, so ``L`` lines at uniform angles over half a turn
 order) become a uniform polar frequency-domain array with ``2 * L`` spokes, returned as
 a ``RadialKSpace`` with the frequency radius it covers (radians per pixel of the
 readout's own inverse DFT). Golden-angle and other non-uniform trajectories raise
-``NonUniformAnglesError``.
+``NonUniformAnglesError`` there; ``radial_lines_to_points`` splits them the same way
+but keeps every spoke at its own angle, returning a ``RadialPoints``: the samples with
+their ``PolarPoints``, the ``kspace_layout`` of a ``pypft.NufftPlan`` (pixel size
+``1.0``), the method that reads any trajectory. ``select_radial_points`` is the
+matching reader.
 
 Readers for specific array layouts sit on top, one ``RadialLineLayout`` member each,
 named by the array's axes in order, whether the lines were measured or generated:
@@ -416,17 +409,122 @@ file, which ``stored_arrays`` lists with their shapes.
    F = pypft.resample_uniform_polar_frequency(kspace.values, grid, radius=kspace.radius)
    f_exact = pypft.BesselZeroPlan(grid).image_from_kspace(F)
 
-   # The ring-consistent route, straight from the uniform data.
-   f_ring = pypft.inverse_pft_ring(kspace.values, grid, radius=kspace.radius)
+   # The prolate method, on the data's own samples.
+   from pypft.prolate import ProlatePlan
 
-On measured k-space the ring-consistent route is the one that gives a recognizable
-image: the exact path's spoke-to-harmonic identification error is largest exactly where
+   plan = ProlatePlan.from_kspace(kspace, object_radius=320.0, epsilon=1e-3)
+   f_prolate = plan.image_from_kspace(kspace.values)
+
+On measured k-space the prolate method is the one that gives a recognizable image: the exact path's spoke-to-harmonic identification error is largest exactly where
 such data lives, many spokes and content away from the center. A converted selection
 is saved to and read from a ``.npz`` file by ``RadialKSpace.save``/``RadialKSpace.load``.
 A new layout
 is one reader class and one ``RadialLineLayout`` member. On an excerpt of a public
 cardiac dataset, the ``03_experimental_data`` tutorial walks through the reading and
-the ``bz_06_measured_kspace`` tutorial through the reconstruction.
+the ``bz_06_measured_kspace`` and ``pp_05_measured_kspace`` tutorials through the
+reconstruction.
+
+The prolate method
+------------------
+
+``pypft.ProlatePlan`` reads uniform polar k-space, a ``pypft.methods.UniformPolarGrid``
+of ``N1`` rings and ``N2`` spokes, as it is. It models each angular harmonic of the
+k-space as a sum of the prolate functions of the disk, Slepian's functions best
+concentrated inside an object of radius ``R``, and keeps those whose image amplitude
+``sqrt(lambda)`` is at least ``epsilon``. Four maps join the samples and the prolate
+coefficients (a ``ProlateSpectrum``): ``analyze`` and ``synthesize_kspace`` on the k-space
+side, ``analyze_image`` and ``synthesize_image`` on the side of the plan's own uniform polar
+image grid; ``image_from_kspace``/``kspace_from_image`` chain them, and
+``evaluate_image``/``evaluate_kspace`` give the model at any points in closed form::
+
+   from pypft.methods import UniformPolarGrid
+   from pypft.prolate import ProlatePlan
+
+   layout = UniformPolarGrid(n_radial=64, n_angular=128, radius=8.0)
+   plan = ProlatePlan(kspace_layout=layout, object_radius=9.0, epsilon=1e-6, n_max=63)
+   f = plan.image_from_kspace(values=F)  # F: (64, 128[, batch]) k-space samples
+   print(plan.closure(values=F))  # distance of the samples from the model's span
+
+Both fits are exact on the model's span. The plan warns ``ProlateAdequacyWarning`` when a
+fit is poorly conditioned and ``AngularTruncationWarning`` when the spokes resolve fewer
+harmonics than the prolates have. ``minimum_rings``, ``maximum_space_bandwidth`` and
+``minimum_spokes`` say what an object radius and ``epsilon`` ask of the samples; on
+measured MR data, ``epsilon = 1e-3`` with ``R`` the object's radius. The ``pp_01`` to
+``pp_05`` tutorials walk through the method, and ``cmp_01_comparing_methods`` compares it with
+the Bessel-zero method.
+
+The NUFFT method
+----------------
+
+``pypft.NufftPlan`` joins a ``pypft.PixelGrid`` image to k-space samples at any points:
+a ``UniformPolarGrid``, or the ``PolarPoints`` of golden-angle or other non-uniform
+lines (``pypft.acquisition.radial_lines_to_points``). Its forward map is the operator
+``A f (k_j) = h^2 sum_q f(x_q) exp(-i k_j . x_q)`` over the pixel centers ``x_q`` of side
+``h``; ``nufft_forward``, ``nufft_adjoint`` and ``nufft_exponential_sum`` expose it and its
+relatives directly. ``image_from_kspace`` inverts it one of two ways:
+
+- ``NufftInverse.DENSITY_COMPENSATED`` (DC-NUDFT, the default): ``A^H W y``, the inverse
+  Fourier integral as a quadrature with density weights ``W``, in one adjoint;
+- ``NufftInverse.LEAST_SQUARES`` (LS-NUDFT): conjugate gradients on
+  ``(A^H W A + regularization) f = A^H W y`` from zero, stopped at ``cg_tolerance`` or
+  ``max_iterations`` (``NufftConvergenceWarning``). The system is badly conditioned, and
+  stopping early is part of the method.
+
+.. code-block:: python
+
+   import pypft
+   from pypft.methods import UniformPolarGrid
+   from pypft.nufft import DensityCompensation
+
+   layout = UniformPolarGrid(n_radial=40, n_angular=128, radius=8.0)
+   plan = pypft.NufftPlan(
+       kspace_layout=layout,
+       image_grid=pypft.PixelGrid(height=48, width=48, pixel_size=0.375),
+       density=DensityCompensation.VORONOI,
+   )
+   f = plan.image_from_kspace(values=F)  # F: (40, 128[, batch]) -> (48, 48[, batch])
+   f_points = plan.evaluate_image(x=x, y=y, values=F)  # DC-NUDFT at any points
+
+``DensityCompensation`` picks ``W``: ``CELL_AREA`` (default, the annular sector around
+each sample), ``VORONOI`` (each point's Voronoi cell, for any layout) or ``PIPE_MENON``
+(iterated through the operator). ``NufftImplementation`` picks how ``A`` is computed:
+``FINUFFT`` (the default, ``nufft`` extra), ``CUFINUFFT`` (CuPy and PyTorch CUDA arrays,
+``cuda12`` extra, both inverses on the GPU) or ``NAIVE`` (exact direct sums, slow).
+``tolerance`` bounds the distance to the discrete sum. ``PixelNyquistWarning`` flags
+samples past the pixels' Nyquist frequency ``pi / h``. Unlike the other two methods,
+neither inverse is exact: ``nu_01_operator_and_density`` and ``nu_02_reconstruction``
+measure both on an analytic Gaussian and on the measured cardiac excerpt, and
+``cmp_01_comparing_methods`` sets them beside the prolate and Bessel-zero methods.
+
+The disk cache
+--------------
+
+Building a plan is the expensive part: a measured-data prolate plan (``c = 500``) takes a
+few seconds, and a large Bessel-zero grid's discrete Hankel kernels cost ``n_radial**2``
+Bessel values per order. Both depend only on the plan's parameters, so PyPFT keeps them
+in a disk cache and reads them back on every later build with the same parameters, in
+any process. The cache is on by default; ``ProlatePlan(..., cache=False)`` skips it for
+one plan. Small plans and kernels are never stored, since they build faster than they
+read back.
+
+.. code-block:: python
+
+   import pypft
+
+   print(pypft.cache_directory())  # where the cache lives
+   pypft.clear_cache()  # delete it; the next build recomputes
+
+``cache_directory()`` is the platform's per-user cache directory followed by ``pypft``
+(``%LOCALAPPDATA%\pypft\Cache`` on Windows, ``~/Library/Caches/pypft`` on macOS,
+``~/.cache/pypft`` elsewhere), or the directory named by the ``PYPFT_CACHE_DIR``
+environment variable when it is set. Each file is keyed by its parameters and the
+installed PyPFT version, so an upgrade never reads an older version's arrays; clear the
+cache to reclaim its space. A cache that cannot be read or written warns
+``pypft.cache.CacheWarning`` and the plan is built as if it were empty.
+
+A prolate plan is built one harmonic order per CPU at a time
+(``BuildImplementation.THREADED``, the default); ``BuildImplementation.NAIVE`` builds the
+orders one after another.
 
 Citing PyPFT
 ------------

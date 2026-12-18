@@ -9,6 +9,7 @@ harmonic," explains why uniform polar data is not on the grid as it is.
 """
 
 import warnings
+from dataclasses import dataclass
 
 import cv2
 import numpy as np
@@ -25,6 +26,9 @@ from pypft.utils.validators import FloatValidator, NumpyValidator
 
 #: The fewest uniform radial samples a cubic spline can be fitted through.
 _MIN_UNIFORM_RADIAL_SAMPLES = 2
+#: ``AngularUpsamplingWarning``'s stack level: past ``_validate_uniform_polar``,
+#: ``_resample_uniform_polar_onto`` and the public resampler, to the user's call.
+_UPSAMPLING_STACKLEVEL = 4
 
 
 class AngularUpsamplingWarning(UserWarning):
@@ -101,22 +105,61 @@ def _uniform_polar_radii(n_radial: int, radius: float) -> np.ndarray:
     return np.arange(n_radial) * (radius / n_radial)
 
 
+@dataclass(frozen=True, eq=False)
+class _ResampleTarget:
+    """One side of a grid a uniform polar array is resampled onto.
+
+    :param radii: The grid's radii on this side, ``grid.r`` or ``grid.rho``.
+    :type radii: np.ndarray
+    :param extent: The largest radius the grid needs a sample at, in the same
+        domain as the data's ``radius``.
+    :type extent: float
+    :param extent_name: How ``extent`` is named in the error message.
+    :type extent_name: str
+    :param caller: The public resampler's name, for the error messages.
+    :type caller: str
+
+    """
+
+    radii: np.ndarray
+    extent: float
+    extent_name: str
+    caller: str
+
+
+def _space_target(grid: BesselZeroGrid) -> _ResampleTarget:
+    """Return the space side of ``grid``: ``grid.r`` out to ``grid.R``."""
+    return _ResampleTarget(
+        radii=grid.r,
+        extent=grid.R,
+        extent_name="grid.R",
+        caller="resample_uniform_polar",
+    )
+
+
+def _frequency_target(grid: BesselZeroGrid) -> _ResampleTarget:
+    """Return the frequency side of ``grid``: ``grid.rho`` out to its largest value."""
+    radii = grid.rho
+    return _ResampleTarget(
+        radii=radii,
+        extent=float(np.max(a=radii)),
+        extent_name="max(grid.rho)",
+        caller="resample_uniform_polar_frequency",
+    )
+
+
 def _validate_uniform_polar(
     values: np.ndarray,
     grid: BesselZeroGrid,
     radius: float,
     *,
-    extent: float,
-    extent_name: str,
-    caller: str,
-    stacklevel: int,
+    target: _ResampleTarget,
 ) -> None:
     """Validate uniform polar data against the grid it is put on.
 
-    Shared by every function that reads uniform polar data onto a grid
-    (``resample_uniform_polar``/``resample_uniform_polar_frequency`` here, and
-    ``pypft.ring``'s uniform-polar samplers), so all of them accept exactly the same
-    input.
+    Shared by ``resample_uniform_polar`` and ``resample_uniform_polar_frequency``
+    through ``_resample_uniform_polar_onto``, so both accept exactly the same input
+    and the angular-upsampling warning reaches the user's call at one fixed depth.
 
     :param values: A uniform polar array, ``(radial, angular)`` or a batch
         ``(radial, angular, batch)``.
@@ -125,22 +168,13 @@ def _validate_uniform_polar(
     :type grid: pypft.bessel_zero.grid.BesselZeroGrid
     :param radius: The radius the uniform samples cover.
     :type radius: float
-    :param extent: The largest radius the grid needs a sample at, in the same
-        domain as ``radius``: ``grid.R`` in the space domain, the largest
-        ``grid.rho`` in the frequency domain.
-    :type extent: float
-    :param extent_name: How ``extent`` is named in the error message.
-    :type extent_name: str
-    :param caller: The public function's name, for the error messages.
-    :type caller: str
-    :param stacklevel: The ``warnings.warn`` stack level that reaches the user's
-        call: one for this helper, plus one per function between it and that call.
-    :type stacklevel: int
+    :param target: The side of the grid the data is put on.
+    :type target: _ResampleTarget
     :raises TypeError: If any argument has the wrong type.
     :raises ValueError: If ``values`` is neither a single sample nor a batch, has fewer
         than two radial samples, no spokes, or a non-finite element, or ``radius``
         is not strictly positive.
-    :raises RadiusCoverageError: If ``extent`` exceeds ``radius``.
+    :raises RadiusCoverageError: If ``target.extent`` exceeds ``radius``.
     :raises NotImplementedError: If ``grid.limit_kind`` is not
         ``LimitKind.SPACE_LIMITED``.
 
@@ -153,7 +187,7 @@ def _validate_uniform_polar(
     FloatValidator.value_is_positive(value=radius)
     if grid.limit_kind is not LimitKind.SPACE_LIMITED:
         raise NotImplementedError(
-            f"{caller} only supports LimitKind.SPACE_LIMITED grids"
+            f"{target.caller} only supports LimitKind.SPACE_LIMITED grids"
         )
     n_radial, n_spokes = values.shape[PolarAxis.RADIAL], values.shape[PolarAxis.ANGULAR]
     if n_radial < _MIN_UNIFORM_RADIAL_SAMPLES:
@@ -163,10 +197,10 @@ def _validate_uniform_polar(
         )
     if n_spokes == 0:
         raise ValueError("values must have at least one spoke, got 0")
-    if extent > radius:
+    if target.extent > radius:
         raise RadiusCoverageError(
-            f"{extent_name}={extent} exceeds the radius={radius} the uniform samples "
-            "cover"
+            f"{target.extent_name}={target.extent} exceeds the radius={radius} "
+            "the uniform samples cover"
         )
     if n_spokes < grid.n_angular:
         warnings.warn(
@@ -176,7 +210,7 @@ def _validate_uniform_polar(
                 f"angular detail the data does not hold."
             ),
             category=AngularUpsamplingWarning,
-            stacklevel=stacklevel,
+            stacklevel=_UPSAMPLING_STACKLEVEL,
         )
 
 
@@ -309,10 +343,7 @@ def resample_uniform_polar(
         values=values,
         grid=grid,
         radius=radius,
-        grid_radii=grid.r,
-        extent=grid.R,
-        extent_name="grid.R",
-        caller="resample_uniform_polar",
+        target=_space_target(grid=grid),
     )
 
 
@@ -333,9 +364,9 @@ def resample_uniform_polar_frequency(
 
     The frequency grid reaches farther on high-order spokes, up to about
     ``(n_radial + n_angular / 4) * pi / grid.R``, and the data must cover that.
-    ``pypft.inverse_pft_ring`` with ``radius`` reads the same data without the exact
-    path's spoke-to-harmonic identification; ``DESIGN_NOTES.md``, "PFT: the exact
-    path and the ring-consistent route," compares the two on measured k-space.
+    ``pypft.prolate.ProlatePlan`` reads the same data without the exact path's
+    spoke-to-harmonic identification; ``DESIGN_NOTES.md``, "PFT: the exact path on
+    uniform polar data," measures the identification's cost on measured k-space.
 
     :param values: A uniform polar frequency-domain array, ``(radial, angular)`` or a
         batch ``(radial, angular, batch)``, real or complex, with at least two radial
@@ -362,15 +393,11 @@ def resample_uniform_polar_frequency(
     """
     # The grid's radii are read before the shared validation, so its type comes first.
     _type_is_bessel_zero_grid(value=grid)
-    grid_radii = grid.rho
     return _resample_uniform_polar_onto(
         values=values,
         grid=grid,
         radius=radius,
-        grid_radii=grid_radii,
-        extent=float(np.max(a=grid_radii)),
-        extent_name="max(grid.rho)",
-        caller="resample_uniform_polar_frequency",
+        target=_frequency_target(grid=grid),
     )
 
 
@@ -379,10 +406,7 @@ def _resample_uniform_polar_onto(
     grid: BesselZeroGrid,
     *,
     radius: float,
-    grid_radii: np.ndarray,
-    extent: float,
-    extent_name: str,
-    caller: str,
+    target: _ResampleTarget,
 ) -> np.ndarray:
     """Validate uniform polar data and interpolate it onto one of the grid's domains.
 
@@ -395,35 +419,24 @@ def _resample_uniform_polar_onto(
     :type grid: pypft.bessel_zero.grid.BesselZeroGrid
     :param radius: The radius the uniform samples cover.
     :type radius: float
-    :param grid_radii: The grid's radii in the data's domain, ``grid.r`` or
-        ``grid.rho``.
-    :type grid_radii: np.ndarray
-    :param extent: The largest radius the grid needs a sample at.
-    :type extent: float
-    :param extent_name: How ``extent`` is named in the error message.
-    :type extent_name: str
-    :param caller: The public function's name, for the error messages.
-    :type caller: str
-    :returns: The array resampled at ``grid_radii``/``grid.theta``.
+    :param target: The side of the grid to resample onto.
+    :type target: _ResampleTarget
+    :returns: The array resampled at ``target.radii``/``grid.theta``.
     :rtype: np.ndarray
 
     """
-    # stacklevel=4: past the validator, this helper and the public resampler.
     _validate_uniform_polar(
         values=values,
         grid=grid,
         radius=radius,
-        extent=extent,
-        extent_name=extent_name,
-        caller=caller,
-        stacklevel=4,
+        target=target,
     )
     n_radial, n_spokes = values.shape[PolarAxis.RADIAL], values.shape[PolarAxis.ANGULAR]
     radii = _uniform_polar_radii(n_radial=n_radial, radius=radius)
     if n_spokes == grid.n_angular:
         return _resample_matching_spokes(
-            values=values, grid_radii=grid_radii, radii=radii
+            values=values, grid_radii=target.radii, radii=radii
         )
     return _resample_other_spokes(
-        values=values, grid=grid, grid_radii=grid_radii, radii=radii
+        values=values, grid=grid, grid_radii=target.radii, radii=radii
     )

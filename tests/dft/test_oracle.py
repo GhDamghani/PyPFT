@@ -85,13 +85,13 @@ def test_angular_dft_composes_with_dht_to_match_the_published_pft_error(
     assert max_db == pytest.approx(expected_max, abs=0.1)
 
 
-def test_even_n_angular_error_interleaves_between_its_odd_neighbours(implementation):
+def test_even_n_angular_error_interleaves_between_its_odd_neighbors(implementation):
     """N2=16's error sits strictly between N2=15's and N2=17's.
 
     The machine-checked form of the even-``N2`` Nyquist caveat: if a future
     change mishandled the unpaired Nyquist harmonic, N2=16 would jump out of
     this interleaved ordering rather than smoothly continuing the trend its
-    odd neighbours set.
+    odd neighbors set.
     """
     avg_15, _ = _forward_oracle_error_db(n_angular=15, implementation=implementation)
     avg_16, _ = _forward_oracle_error_db(n_angular=16, implementation=implementation)

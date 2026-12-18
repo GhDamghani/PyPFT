@@ -91,6 +91,24 @@ from matplotlib.figure import Figure
 # ========================================================================================
 
 
+class BoolValidator:
+    """Validate boolean (``bool``) values."""
+
+    @staticmethod
+    def type_is_bool(value: bool) -> None:
+        """Type-validator for bool.
+
+        :param value: The value to be validated.
+        :type value: bool
+        :raises TypeError: If the value is not a bool.
+
+        """
+        if not isinstance(value, bool):
+            raise TypeError(
+                f"value must be {bool.__name__}, got {type(value).__name__}"
+            )
+
+
 class IntValidator:
     """Validate integer (``int``) values."""
 
@@ -178,6 +196,18 @@ class FloatValidator:
         """
         if value <= 0:
             raise ValueError(f"value must be positive, got {value}")
+
+    @staticmethod
+    def value_is_non_negative(value: float) -> None:
+        """Value-validator to check if a float is non-negative.
+
+        :param value: The value to be validated.
+        :type value: float
+        :raises ValueError: If the value is negative.
+
+        """
+        if value < 0:
+            raise ValueError(f"value must be non-negative, got {value}")
 
 
 # ========================================================================================

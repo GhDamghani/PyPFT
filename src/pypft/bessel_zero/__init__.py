@@ -40,12 +40,12 @@ from .viz import (
 )
 
 __all__ = [
+    "DEFAULT_PFT_IMPLEMENTATION",
     "AdequacyWarning",
     "AngularUpsamplingWarning",
     "BaseSignal",
     "BesselZeroGrid",
     "BesselZeroPlan",
-    "DEFAULT_PFT_IMPLEMENTATION",
     "Direction",
     "LimitKind",
     "NyquistWarning",
