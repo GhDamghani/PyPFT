@@ -46,8 +46,9 @@ Dependency management is via **uv** (`uv.lock` is committed). PyPFT supports eve
 per-interpreter wheel floors via `python_version` markers (oldest release with a cp3XX wheel on all three
 OSes; the table lives in `pyproject.toml`'s comments), no upper bounds; `[tool.uv]
 constraint-dependencies` pins the dev environment to exactly those floors (uv-only, never in wheel
-metadata). matplotlib's 3.12 floor is `3.8.1`, not the first-cp312-wheel `3.7.3`, because pyright needs its
-inline type hints. `pytest`'s `filterwarnings` also ignores pyparsing-3.3's camelCase deprecation warning,
+metadata). The 3.12 floors are the first releases built against NumPy 2 (`numpy 2.0.0`,
+`scipy 1.13.0`, `matplotlib 3.8.4`, `numba 0.60.0`; extras `cupy-cuda12x 13.2.0`, `torch 2.4.0`): NumPy
+2.0 is the first whose module is an array-API namespace, and it breaks the C ABI. `pytest`'s `filterwarnings` also ignores pyparsing-3.3's camelCase deprecation warning,
 which every matplotlib before 3.11 triggers internally. Code must stay 3.12-compatible (no PEP 649
 unquoted forward references, no 3.13+ stdlib APIs). To test the newest releases locally:
 `uv pip install --no-config --upgrade finufft matplotlib numba llvmlite numpy opencv-python-headless scipy`, then
@@ -420,7 +421,7 @@ the native device or, for CuPy's unhashable one, its type and `repr`), `type_is_
 `from_numpy` complete it. `array-api-compat` is the optional `gpu` extra (floor `1.9`, pinned in
 `constraint-dependencies`); the accelerator extras `cuda12`/`cuda13`/`rocm`/`torch` add
 `pypft[gpu]` plus `cupy-cuda12x`/`cupy-cuda13x`/`cupy-rocm-7-0`/`torch` at per-CPython wheel
-floors (table in `pyproject.toml`; `rocm` only on 3.13+, its wheels need numpy 2, and
+floors (table in `pyproject.toml`; `rocm`
 experimental: never run on an AMD GPU), and
 `scripts/Test-ExtrasResolve.ps1` (run by `ci.yml` after the gate and by `publish.yml` before
 the build, ~5 s, `--no-config`) resolves every extra on every supported CPython for Linux,
@@ -740,8 +741,7 @@ line angles are measured."
   unreadable files, MATLAB 7.3 included, and non-numeric arrays become `ValueError`).
 - Tests: `tests/acquisition/` (`test_kspace.py` analytic k-space, `test_readers.py` on the fixture and
   synthetic arrays, `test_files.py` the file layer -- the same array from all three formats converts
-  alike). `np.testing.assert_array_equal` takes its arrays positionally
-  there: its keyword names differ between the numpy floor (`x`/`y`) and numpy 2.4 (`actual`/`desired`).
+  alike). `np.testing.assert_array_equal` takes its arrays positionally there.
 
 ## Architecture: test samples (`src/pypft/samples/`)
 

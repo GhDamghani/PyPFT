@@ -175,7 +175,4 @@ def from_numpy(
     :rtype: Any
 
     """
-    if namespace is np:
-        # NumPy before 2.0 takes no device argument; its only device is the CPU.
-        return np.asarray(value, dtype=dtype)
     return namespace.asarray(value, dtype=dtype, device=device.native)
