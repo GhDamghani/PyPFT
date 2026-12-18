@@ -26,6 +26,8 @@ from typing import Any
 import numpy as np
 
 from pypft.backend import (
+    Array,
+    ArrayNamespace,
     Device,
     array_namespace,
     device,
@@ -461,7 +463,7 @@ def _cufinufft_plan(
     isign: int,
     sources: _Points,
     targets: _Points | None,
-    namespace: ModuleType,
+    namespace: ArrayNamespace,
     where: Device,
 ) -> Any:
     """Build a ``cufinufft`` plan and set its points on ``where``, once.
@@ -481,7 +483,7 @@ def _cufinufft_plan(
         **({} if nufft_type == TYPE_3 else {"gpu_method": CUFINUFFT_GPU_METHOD}),
     )
 
-    def on_device(coordinates: np.ndarray) -> list[Any]:
+    def on_device(coordinates: np.ndarray) -> list[Array]:
         return [
             from_numpy(
                 value=np.ascontiguousarray(row),

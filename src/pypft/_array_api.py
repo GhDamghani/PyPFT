@@ -19,9 +19,6 @@ from typing import Any, Final, Literal, Protocol
 
 import numpy as np
 
-#: An axis or several axes, as the array API standard's reductions take them.
-Axes = int | tuple[int, ...] | None
-
 
 class Array(Protocol):
     """An array of any array-API library, as far as PyPFT's apply code uses it."""
@@ -47,6 +44,10 @@ class Array(Protocol):
         Every array library defines it, CuPy's only to refuse implicit copies to
         the host; it is listed so that NumPy's function types accept an ``Array``.
         """
+        ...
+
+    def __float__(self) -> float:
+        """Convert a zero-dimensional array to a Python ``float``."""
         ...
 
     def __getitem__(self, key: Any, /) -> Any:
@@ -158,12 +159,20 @@ class ArrayNamespace(Protocol):
         """``abs``: the elementwise absolute value."""
         ...
 
-    def all(self, x: Array, /, *, axis: Axes = None, keepdims: bool = False) -> Array:
-        """``all``: whether every element along ``axis`` is true."""
+    def all(self, x: Array, /) -> object:
+        """``all`` over every axis: whether every element is true.
+
+        Typed ``object``, NumPy's ``bool`` scalar included: it is only tested with
+        ``bool``.
+        """
         ...
 
-    def any(self, x: Array, /, *, axis: Axes = None, keepdims: bool = False) -> Array:
-        """``any``: whether some element along ``axis`` is true."""
+    def any(self, x: Array, /) -> object:
+        """``any`` over every axis: whether some element is true.
+
+        Typed ``object``, NumPy's ``bool`` scalar included: it is only tested with
+        ``bool``.
+        """
         ...
 
     def asarray(self, obj: Any, /, *, dtype: Any = None, device: Any = None) -> Array:
@@ -197,8 +206,8 @@ class ArrayNamespace(Protocol):
         """``matmul``: the matrix product, batched over leading axes."""
         ...
 
-    def max(self, x: Array, /, *, axis: Axes = None, keepdims: bool = False) -> Array:
-        """``max``: the largest element along ``axis``."""
+    def max(self, x: Array, /) -> Array:
+        """``max`` over every axis: the largest element."""
         ...
 
     def moveaxis(
@@ -239,7 +248,7 @@ class ArrayNamespace(Protocol):
         """``sqrt``: the elementwise square root."""
         ...
 
-    def sum(self, x: Array, /, *, axis: Axes = None, keepdims: bool = False) -> Array:
+    def sum(self, x: Array, /, *, axis: int) -> Array:
         """``sum``: the sum along ``axis``."""
         ...
 
