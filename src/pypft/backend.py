@@ -16,6 +16,10 @@ is the caller's own choice and is never a PyPFT dependency.
 
 Rule for an apply function written against this seam: no ``np.`` call on its
 input or its result, only ``xp.``, where ``xp = array_namespace(values)``.
+
+``ArrayNamespace`` and ``Array`` are that namespace's and its arrays' static types:
+protocols listing the functions and operations the apply code uses, with the
+array API standard's signatures, so a type checker checks every ``xp.`` call.
 """
 
 from collections.abc import Hashable
@@ -24,6 +28,23 @@ from types import ModuleType
 from typing import Any
 
 import numpy as np
+
+from pypft._array_api import Array, ArrayNamespace, FFTNamespace
+
+__all__ = [
+    "Array",
+    "ArrayNamespace",
+    "BackendUnavailableError",
+    "Device",
+    "FFTNamespace",
+    "GPU_EXTRA",
+    "NUMPY_DEVICE",
+    "array_namespace",
+    "device",
+    "from_numpy",
+    "is_numpy_array",
+    "type_is_array",
+]
 
 #: The optional extra that installs ``array-api-compat``.
 GPU_EXTRA = "gpu"
@@ -124,21 +145,23 @@ def type_is_array(value: Any) -> None:
         )
 
 
-def array_namespace(value: Any) -> ModuleType:
+def array_namespace(value: Any) -> ArrayNamespace:
     """Return the array namespace ``value``'s arithmetic is written against.
 
     :param value: An array, already type-validated by ``type_is_array``.
     :type value: Any
     :returns: ``numpy`` for a NumPy array; otherwise ``array-api-compat``'s
         namespace for ``value``'s library.
-    :rtype: ModuleType
+    :rtype: ArrayNamespace
     :raises BackendUnavailableError: If ``value`` is not a NumPy array and
         ``array-api-compat`` is not installed.
 
     """
     if is_numpy_array(value):
         return np
-    return _array_api_compat().array_namespace(value)
+    # array-api-compat is untyped: its namespace is trusted to be one.
+    namespace: ArrayNamespace = _array_api_compat().array_namespace(value)
+    return namespace
 
 
 def device(value: Any) -> Device:
@@ -159,23 +182,20 @@ def device(value: Any) -> Device:
 
 
 def from_numpy(
-    value: np.ndarray, *, namespace: ModuleType, device: Device, dtype: Any
-) -> Any:
+    value: np.ndarray, *, namespace: ArrayNamespace, device: Device, dtype: Any
+) -> Array:
     """Copy a plan's NumPy array into ``namespace`` on ``device``.
 
     :param value: The NumPy array to copy.
     :type value: np.ndarray
     :param namespace: The target array namespace, from ``array_namespace``.
-    :type namespace: ModuleType
+    :type namespace: ArrayNamespace
     :param device: The target device, from ``device``.
     :type device: Device
     :param dtype: The target dtype, a member of ``namespace``.
     :type dtype: Any
     :returns: The copy.
-    :rtype: Any
+    :rtype: Array
 
     """
-    if namespace is np:
-        # NumPy before 2.0 takes no device argument; its only device is the CPU.
-        return np.asarray(value, dtype=dtype)
     return namespace.asarray(value, dtype=dtype, device=device.native)

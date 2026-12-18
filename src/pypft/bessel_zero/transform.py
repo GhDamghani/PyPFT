@@ -22,7 +22,6 @@ it names; the plan fixes PyPFT's own ``(radial, angular[, batch])`` layout.
 from collections.abc import Callable
 from enum import Enum, auto
 from functools import lru_cache
-from types import ModuleType
 from typing import Any
 
 import numpy as np
@@ -221,9 +220,9 @@ def _stacked_kernel_and_factors(
 def _stacked_kernel_and_factors_on(
     grid: BesselZeroGrid,
     direction: Direction,
-    namespace: ModuleType,
+    namespace: backend.ArrayNamespace,
     device: backend.Device,
-) -> tuple[Any, Any]:
+) -> tuple[backend.Array, backend.Array]:
     """Copy ``_stacked_kernel_and_factors``'s stack into a non-NumPy namespace.
 
     The stack is built once on the CPU and copied to each ``(namespace,
@@ -238,12 +237,12 @@ def _stacked_kernel_and_factors_on(
     :type direction: Direction
     :param namespace: The target array namespace, from
         ``pypft.backend.array_namespace``.
-    :type namespace: ModuleType
+    :type namespace: pypft.backend.ArrayNamespace
     :param device: The target device, from ``pypft.backend.device``.
     :type device: pypft.backend.Device
     :returns: The kernel stack and the per-harmonic factors, in ``namespace``
         on ``device``.
-    :rtype: tuple[Any, Any]
+    :rtype: tuple[pypft.backend.Array, pypft.backend.Array]
 
     """
     kernels, factors = _stacked_kernel_and_factors(grid=grid, direction=direction)
@@ -270,7 +269,7 @@ def _scaled_hankel_stacked_kernel(
     direction: Direction,
     axis: int,
     angular_axis: int,
-) -> np.ndarray:
+) -> backend.Array:
     """Apply ``scaled_hankel`` via a single batched ``matmul`` across every harmonic.
 
     Stacks every harmonic's kernel into one ``(n_angular, n_radial,
@@ -305,7 +304,7 @@ def _scaled_hankel_stacked_kernel(
     :returns: ``values`` with the scaled Hankel transform applied along
         ``axis``, every harmonic order at once, in ``values``' own namespace and
         on its device.
-    :rtype: Any
+    :rtype: pypft.backend.Array
 
     """
     xp = backend.array_namespace(value=values)
@@ -342,7 +341,7 @@ def _scaled_hankel_stacked_kernel(
     )
 
 
-_PFT_IMPLEMENTATIONS: dict[PFTImplementation, Callable[..., np.ndarray]] = {
+_PFT_IMPLEMENTATIONS: dict[PFTImplementation, Callable[..., Any]] = {
     PFTImplementation.HARMONIC_LOOP: _scaled_hankel_harmonic_loop,
     PFTImplementation.STACKED_KERNEL: _scaled_hankel_stacked_kernel,
 }

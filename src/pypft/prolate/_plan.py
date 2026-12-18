@@ -1161,15 +1161,18 @@ class _DeviceOperands(NamedTuple):
     and ``matrices`` the zero-padded stacks of ``Operators``.
     """
 
-    harmonic_bins: Any
-    bin_columns: Any
-    fits: Any
-    matrices: Any
+    harmonic_bins: backend.Array
+    bin_columns: backend.Array
+    fits: backend.Array
+    matrices: backend.Array
 
 
 @lru_cache(maxsize=DEVICE_OPERANDS_CACHE_MAXSIZE)
 def _device_operands(
-    plan: ProlatePlan, side: Side, namespace: Any, device: backend.Device
+    plan: ProlatePlan,
+    side: Side,
+    namespace: backend.ArrayNamespace,
+    device: backend.Device,
 ) -> _DeviceOperands:
     """Copy one side of ``plan``'s matrices into ``namespace`` on ``device``.
 
@@ -1183,7 +1186,7 @@ def _device_operands(
     bin_columns[harmonic_bins] = np.arange(plan.harmonics.size)
     operators = plan._operators
 
-    def copy(array: np.ndarray, dtype: Any) -> Any:
+    def copy(array: np.ndarray, dtype: Any) -> backend.Array:
         """Copy ``array`` to ``namespace`` on ``device`` as ``dtype``."""
         return backend.from_numpy(
             np.ascontiguousarray(array),
@@ -1217,15 +1220,16 @@ class ProlateSpectrum:
 
     :param plan: The plan the coefficients belong to.
     :type plan: ProlatePlan
-    :param coefficients: ``(H, K_max[, batch])``.
-    :type coefficients: np.ndarray
+    :param coefficients: ``(H, K_max[, batch])``, an array of any array-API
+        library.
+    :type coefficients: Any
     :raises TypeError: If any field has the wrong type.
     :raises ValueError: If ``coefficients`` has the wrong shape or is not finite.
 
     """
 
     plan: ProlatePlan
-    coefficients: np.ndarray
+    coefficients: Any
 
     def __post_init__(self) -> None:
         """Validate both fields once, right after construction."""
