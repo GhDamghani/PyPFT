@@ -335,8 +335,10 @@ only the truncation decision); `build` and
   docstring), `NUMBA` (parallel loops skipping the padding; slower than `STACKED`, shipped
   anyway). `STACKED` alone (`ARRAY_API_APPLY_IMPLEMENTATIONS`) also takes any array-API
   array: the four maps and `image_from_kspace`/`kspace_from_image` run on its library and
-  device, the angular DFT as a phase-matrix product, the stacks copied per `(plan, side,
-  namespace, device)` by the `lru_cache`d `_device_operands`; `ProlateSpectrum` then holds
+  device, the angular DFT as the array API's `fft` plus an index gather (a dense phase
+  matrix made a GPU batch of 8 slower than 8 single calls: consumer GPUs run float64
+  slowly), the stacks and indices copied per `(plan, side, namespace, device)` by the
+  `lru_cache`d `_device_operands`; `ProlateSpectrum` then holds
   that library's array. `closure`, `evaluate_*`, `from_flat`/`flat` stay NumPy only.
 - **Image at any point** (`evaluate_image(..., implementation=ImageImplementation)`):
   `BESSEL_SERIES` (Noll's identity everywhere) or `DISK_PROLATES` (default: inside `r <= R`

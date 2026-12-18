@@ -27,14 +27,46 @@ _RTOL = 1e-12
 _ATOL = 1e-12
 
 
-def _plan(implementation: ApplyImplementation) -> ProlatePlan:
-    return ProlatePlan(
+#: Geometries whose angular DFT leaves DFT bins without a harmonic: an even spoke
+#: count (its unpaired bin), a cut ``n_max``, and an image grid with extra spokes.
+_GEOMETRIES = {
+    "odd_spokes": {"spokes": SPOKES, "n_max": (SPOKES - 1) // 2, "extra_spokes": 0},
+    "even_spokes": {"spokes": SPOKES + 1, "n_max": SPOKES // 2, "extra_spokes": 0},
+    "cut_n_max": {"spokes": SPOKES, "n_max": 6, "extra_spokes": 0},
+    "wider_image": {"spokes": SPOKES, "n_max": (SPOKES - 1) // 2, "extra_spokes": 8},
+}
+
+
+def _plan(
+    implementation: ApplyImplementation,
+    *,
+    spokes: int = SPOKES,
+    n_max: int = (SPOKES - 1) // 2,
+    extra_spokes: int = 0,
+) -> ProlatePlan:
+    plan = ProlatePlan(
         kspace_layout=UniformPolarGrid(
-            n_radial=RINGS, n_angular=SPOKES, radius=K_MAX * RINGS / (RINGS - 1)
+            n_radial=RINGS, n_angular=spokes, radius=K_MAX * RINGS / (RINGS - 1)
         ),
         object_radius=OBJECT_RADIUS,
         epsilon=EPSILON,
-        n_max=(SPOKES - 1) // 2,
+        n_max=n_max,
+        implementation=implementation,
+        cache=False,
+    )
+    if extra_spokes == 0:
+        return plan
+    image = plan.image_layout
+    return ProlatePlan(
+        kspace_layout=plan.kspace_layout,
+        object_radius=OBJECT_RADIUS,
+        epsilon=EPSILON,
+        n_max=n_max,
+        image_grid=UniformPolarGrid(
+            n_radial=image.n_radial,
+            n_angular=image.n_angular + extra_spokes,
+            radius=image.radius,
+        ),
         implementation=implementation,
         cache=False,
     )
@@ -45,12 +77,13 @@ def _random(shape: tuple[int, ...], seed: int = 0) -> np.ndarray:
     return rng.standard_normal(size=shape) + 1j * rng.standard_normal(size=shape)
 
 
+@pytest.mark.parametrize("geometry", list(_GEOMETRIES))
 @pytest.mark.parametrize("batch", [None, BATCH], ids=["sample", "batch"])
 @over_backends()
-def test_every_map_matches_numpy(library, batch):
-    plan = _plan(ApplyImplementation.STACKED)
+def test_every_map_matches_numpy(library, batch, geometry):
+    plan = _plan(ApplyImplementation.STACKED, **_GEOMETRIES[geometry])
     tail = () if batch is None else (batch,)
-    kspace = _random((RINGS, SPOKES) + tail)
+    kspace = _random((RINGS, plan.kspace_layout.n_angular) + tail)
     image_layout = plan.image_layout
     image = _random((image_layout.n_radial, image_layout.n_angular) + tail, seed=1)
 
