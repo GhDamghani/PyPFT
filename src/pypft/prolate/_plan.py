@@ -757,13 +757,21 @@ class ProlatePlan:
             stacked = xp.astype(values, xp.complex128)
             if not batched:
                 stacked = xp.expand_dims(stacked, axis=POLAR_SAMPLE_NDIM)
-            analysis = _device_operands(
+            operands = _device_operands(
                 plan=self,
                 side=side,
                 namespace=xp,
                 device=backend.device(value=values),
-            ).analysis_phases
-            return xp.matmul(analysis, stacked), batched
+            )
+            # Centered angles to natural order, the DFT, then the plan's harmonics.
+            natural = xp.roll(
+                stacked, shift=-(layout.n_angular // 2), axis=PolarAxis.ANGULAR
+            )
+            spectrum = xp.fft.fft(natural, axis=PolarAxis.ANGULAR) / layout.n_angular
+            return (
+                xp.take(spectrum, operands.harmonic_bins, axis=PolarAxis.ANGULAR),
+                batched,
+            )
         # Double precision throughout, whatever the input's precision.
         stacked = (values if batched else values[..., np.newaxis]).astype(np.complex128)
         spectrum = angular_dft(x=stacked, axis=PolarAxis.ANGULAR) / layout.n_angular
@@ -777,13 +785,25 @@ class ProlatePlan:
         layout = self._layout(side=side)
         if not backend.is_numpy_array(value=columns):
             xp = backend.array_namespace(value=columns)
-            synthesis = _device_operands(
-                plan=self,
-                side=side,
-                namespace=xp,
-                device=backend.device(value=columns),
-            ).synthesis_phases
-            values = xp.matmul(synthesis, columns)
+            device = backend.device(value=columns)
+            operands = _device_operands(
+                plan=self, side=side, namespace=xp, device=device
+            )
+            # One zero column after the harmonics fills the bins no harmonic owns.
+            zero = xp.zeros(
+                (columns.shape[0], 1, columns.shape[-1]),
+                dtype=columns.dtype,
+                device=device.native,
+            )
+            bins = xp.take(
+                xp.concat((columns, zero), axis=PolarAxis.ANGULAR),
+                operands.bin_columns,
+                axis=PolarAxis.ANGULAR,
+            )
+            natural = xp.fft.ifft(bins, axis=PolarAxis.ANGULAR) * layout.n_angular
+            values = xp.roll(
+                natural, shift=layout.n_angular // 2, axis=PolarAxis.ANGULAR
+            )
             return values if batched else values[..., 0]
         bins = np.zeros(
             shape=(columns.shape[0], layout.n_angular, columns.shape[-1]),
@@ -1135,13 +1155,14 @@ class ProlatePlan:
 class _DeviceOperands(NamedTuple):
     """One side of a plan's matrices, copied to an array library and device.
 
-    ``analysis_phases`` ``(H, N2)`` and ``synthesis_phases`` ``(N2, H)`` are the
-    angular DFT onto the plan's harmonics and its inverse, as matrices; ``fits``
+    ``harmonic_bins`` ``(H,)`` is the natural-order DFT bin of each of the plan's
+    harmonics, ``n mod N2``; ``bin_columns`` ``(N2,)`` the inverse map, the harmonic
+    column of each bin, ``H`` (a zero column) for a bin no harmonic owns; ``fits``
     and ``matrices`` the zero-padded stacks of ``Operators``.
     """
 
-    analysis_phases: Any
-    synthesis_phases: Any
+    harmonic_bins: Any
+    bin_columns: Any
     fits: Any
     matrices: Any
 
@@ -1152,27 +1173,32 @@ def _device_operands(
 ) -> _DeviceOperands:
     """Copy one side of ``plan``'s matrices into ``namespace`` on ``device``.
 
-    The angular DFT of a non-NumPy array is a product with a phase matrix, exact
-    for the plan's centered angles and written against the array API alone.
+    The angular DFT of a non-NumPy array is the array API's FFT, its harmonics
+    gathered by index: a dense phase matrix would cost ``N2 / log N2`` times the
+    work, which dominates the transform on devices with slow double precision.
     """
-    layout = plan._layout(side=side)
-    phases = np.exp(1j * np.outer(plan.harmonics, layout.angles))
+    n_angular = plan._layout(side=side).n_angular
+    harmonic_bins = np.mod(plan.harmonics, n_angular)
+    bin_columns = np.full(shape=n_angular, fill_value=plan.harmonics.size)
+    bin_columns[harmonic_bins] = np.arange(plan.harmonics.size)
     operators = plan._operators
-    stacked = (
-        operators.stacked_fits(side=side),
-        operators.stacked_matrices(side=side),
-    )
-    arrays = (np.conj(phases) / layout.n_angular, phases.T) + stacked
-    return _DeviceOperands(
-        *(
-            backend.from_numpy(
-                np.ascontiguousarray(array),
-                namespace=namespace,
-                device=device,
-                dtype=namespace.complex128,
-            )
-            for array in arrays
+
+    def copy(array: np.ndarray, dtype: Any) -> Any:
+        """Copy ``array`` to ``namespace`` on ``device`` as ``dtype``."""
+        return backend.from_numpy(
+            np.ascontiguousarray(array),
+            namespace=namespace,
+            device=device,
+            dtype=dtype,
         )
+
+    return _DeviceOperands(
+        harmonic_bins=copy(array=harmonic_bins, dtype=namespace.int64),
+        bin_columns=copy(array=bin_columns, dtype=namespace.int64),
+        fits=copy(array=operators.stacked_fits(side=side), dtype=namespace.complex128),
+        matrices=copy(
+            array=operators.stacked_matrices(side=side), dtype=namespace.complex128
+        ),
     )
 
 
