@@ -1255,6 +1255,9 @@ split. Edit a section in its own file; add a section as a new file plus an index
 inlining it back into the index. The white paper (`prolate_pft/`, a Quarto book: `source/` ->
 `sections/`) follows the same idea with its own build. Reference papers under `sources/` stay whole.
 
+`.local_files/README.md` is the folder's index (read it first); superseded plans and slide
+backups live under `archive/`, working notes the plan cites under `notes/`.
+
 Contents:
 
 - `sources/` — reference papers on the DHT, the polar-coordinate DFT/PFT, and Bessel functions (Baddour
