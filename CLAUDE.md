@@ -418,7 +418,18 @@ device. `backend.array_namespace(value)` returns `numpy` itself for a NumPy arra
 (nothing optional imported: the CPU path is unchanged, benchmarked against `develop`)
 and `array-api-compat`'s namespace otherwise; `device` (a hashable `Device`, keyed by
 the native device or, for CuPy's unhashable one, its type and `repr`), `type_is_array`,
-`from_numpy` complete it. `array-api-compat` is the optional `gpu` extra (floor `1.9`, pinned in
+`from_numpy` complete it. Its static types live in the private `src/pypft/_array_api.py`,
+re-exported from `backend`: `ArrayNamespace` (what `array_namespace` returns: every
+`xp.` name the apply code uses, array-API signatures, attributes `Final` so a module can
+satisfy it) and `Array` (the attributes and operators used, plus `__array__` so NumPy's
+types accept one). Grow them when apply code needs a new name. The `numpy` module (2.0+,
+why the 3.12 floor is NumPy 2) satisfies `ArrayNamespace` structurally and NumPy's and
+`array_api_strict`'s arrays satisfy `Array`, checked by pyright in
+`tests/test_backend_typing.py`; `array_api_strict`'s module cannot (its functions take
+its own array class). A parameter NumPy's stubs restrict to `ndarray` (`astype`,
+`moveaxis`) is `Any`, and reductions take only the arguments PyPFT passes (newer NumPy
+stubs split them into overloads): check pyright on the floor and on latest NumPy after
+changing a signature. vulture excludes the module. `array-api-compat` is the optional `gpu` extra (floor `1.9`, pinned in
 `constraint-dependencies`); the accelerator extras `cuda12`/`cuda13`/`rocm`/`torch` add
 `pypft[gpu]` plus `cupy-cuda12x`/`cupy-cuda13x`/`cupy-rocm-7-0`/`torch` at per-CPython wheel
 floors (table in `pyproject.toml`; `rocm`
